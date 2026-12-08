@@ -193,7 +193,7 @@ La liste montre tous les champs de la couche. Sont décochés d'office :
 | Raison | Exemples |
 |---|---|
 | donnée personnelle | nom, prénom, téléphone, courriel, adresse, CNI, NINA, passeport, date de naissance |
-| agent ou appareil | `submitted_by`, identifiant de l'appareil |
+| agent ou appareil | `submitted_by`, agent, enquêteur, superviseur, identifiant de l'appareil |
 | pièce jointe | questions photo, audio, vidéo, fichier |
 | position ou GPS | colonne texte du géopoint, précision, latitude, longitude |
 | champ technique | identifiants internes, empreintes et état de synchronisation |

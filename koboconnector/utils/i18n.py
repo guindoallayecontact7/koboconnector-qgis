@@ -559,6 +559,8 @@ T = {
                          "Time view turned off for {layer}."),
     "pub.choose_time": ("Choisissez d'abord un champ de date.",
                         "Choose a date field first."),
+    "pub.no_date_field": ("La couche « {layer} » n'a aucun champ de date. Choisissez la couche importée depuis Kobo, qui contient submitted_at.",
+                          "Layer \"{layer}\" has no date field. Choose the layer imported from Kobo, which contains submitted_at."),
     "pub.col.day": ("Jour",
                     "Day"),
     "pub.col.count": ("Soumissions",

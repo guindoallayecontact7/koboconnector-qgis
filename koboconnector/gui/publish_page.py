@@ -152,7 +152,8 @@ class PublishPage(QWidget):
         trow = QHBoxLayout()
         trow.addStretch(1)
         trow.addWidget(button(tr("pub.time_off"), "", self.disable_time))
-        trow.addWidget(button(tr("pub.time_on"), "secondary", self.enable_time))
+        self.time_btn = button(tr("pub.time_on"), "secondary", self.enable_time)
+        trow.addWidget(self.time_btn)
         right.addLayout(trow)
         self.days = make_table([tr("pub.col.day"), tr("pub.col.count"), tr("pub.col.total")])
         self.days.setColumnWidth(0, 140)
@@ -288,6 +289,9 @@ class PublishPage(QWidget):
                 self.time_combo.addItem(info.name, info.name)
         pref = "submitted_at" if self.time_combo.findData("submitted_at") >= 0 else ""
         self.time_combo.setCurrentIndex(max(0, self.time_combo.findData(pref)) if pref else min(1, self.time_combo.count() - 1))
+        has_dates = self.time_combo.count() > 1
+        self.time_btn.setEnabled(has_dates)
+        self.time_btn.setToolTip("" if has_dates else tr("pub.no_date_field", layer=lyr.name()))
         if not self.title_edit.text() or self.title_edit.property("auto"):
             self.title_edit.setText(lyr.name())
             self.title_edit.setProperty("auto", True)
@@ -426,7 +430,8 @@ class PublishPage(QWidget):
             return
         field = self.time_combo.currentData()
         if not field:
-            self.banner.show_message(tr("pub.choose_time"), "warning")
+            key = "pub.choose_time" if self.time_combo.count() > 1 else "pub.no_date_field"
+            self.banner.show_message(tr(key, layer=lyr.name()), "warning")
             return
         if PU.enable_temporal(lyr, field):
             self._fill_days(lyr)

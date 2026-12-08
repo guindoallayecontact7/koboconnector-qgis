@@ -178,6 +178,12 @@ html = open(html_path, encoding="utf-8").read()
 print("PUBLICATION", "decoches", unchecked, "html", len(html), "agents absents",
       all(a not in html for a in ("awa", "moussa", "testeur")),
       "temps", imported.temporalProperties().isActive(), "pmtiles", bool(pm) and os.path.getsize(pm))
+# couche de contrôle qualité : pas de date, champ « agent » décoché
+pp.layer_combo.setCurrentIndex(pp.layer_combo.findData(qc_l.id()))
+qc_off = [pp.fields.item(i).data(256) for i in range(pp.fields.count())
+          if pp.fields.item(i).checkState() != Qt.CheckState.Checked]
+pp.enable_time()
+print("QC_LAYER", qc_off, "bouton temps actif", pp.time_btn.isEnabled(), pp.banner.text()[:60])
 dlg.close()
 QgsProject.instance().removeAllMapLayers()
 app.exitQgis()

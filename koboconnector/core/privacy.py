@@ -36,6 +36,9 @@ PERSONAL_WORDS = {
     "naissance", "birth", "birthdate", "dob", "identite", "identity", "matricule", "photo",
 }
 PERSONAL_PARTS = ("phone", "telephone", "email", "passport", "passeport", "firstname", "lastname", "prenom")
+# mots qui désignent l'enquêteur ou son appareil (« agent », « nom_enqueteur »…)
+AGENT_WORDS = {"agent", "agents", "enqueteur", "enqueteurs", "enquetrice", "enumerator", "surveyor", "interviewer",
+               "collector", "superviseur", "supervisor", "username", "device", "deviceid", "imei"}
 LOCATION_WORDS = {"gps", "geopoint", "latitude", "longitude", "lat", "lon", "lng", "altitude", "accuracy",
                   "precision", "coordonnees", "coordinates", "geolocation"}
 
@@ -64,6 +67,8 @@ def classify_field(name: str, qtype: str = "", media: bool = False) -> str:
     if (qtype or "").lower() in LOCATION_TYPES:
         return R_LOCATION
     toks = _tokens(name)
+    if any(t in AGENT_WORDS for t in toks):
+        return R_AGENT
     if any(t in PERSONAL_WORDS for t in toks) or any(p in low for p in PERSONAL_PARTS):
         return R_PERSONAL
     if any(t in LOCATION_WORDS for t in toks):

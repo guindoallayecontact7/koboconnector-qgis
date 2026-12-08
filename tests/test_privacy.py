@@ -15,6 +15,9 @@ class PrivacyTests(unittest.TestCase):
         self.assertEqual(P.classify_field("Prénom"), P.R_PERSONAL)
         self.assertEqual(P.classify_field("telephoneRepondant"), P.R_PERSONAL)
         self.assertEqual(P.classify_field("submitted_by"), P.R_AGENT)
+        self.assertEqual(P.classify_field("agent"), P.R_AGENT)            # couche de contrôle qualité
+        self.assertEqual(P.classify_field("nom_enqueteur"), P.R_AGENT)
+        self.assertEqual(P.classify_field("Enquêteur"), P.R_AGENT)
         self.assertEqual(P.classify_field("kc_hash"), P.R_TECHNICAL)
         self.assertEqual(P.classify_field("photo_maison", "image"), P.R_MEDIA)
         self.assertEqual(P.classify_field("position", "geopoint"), P.R_LOCATION)
