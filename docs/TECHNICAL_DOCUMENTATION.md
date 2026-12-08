@@ -1,6 +1,6 @@
 # KoboConnector : documentation technique
 
-Version 1.1.0.
+Version 1.2.0.
 
 ## 1. Organisation du code
 
@@ -23,12 +23,15 @@ koboconnector/
     export_engine.py     journal d'envoi et boucle d'envoi
     import_engine.py     aplatissement des soumissions en colonnes
     quality.py           contrôle qualité d'une collecte (sans QGIS)
+    privacy.py           champs sensibles, généralisation des positions (sans QGIS)
+    webmap.py            page HTML de la carte web (sans QGIS)
     synchronization.py   comparaison couche ↔ serveur
     history.py           historique, exports CSV et Excel
   gis/
     layer_manager.py     lecture des couches QGIS, reprojection WGS 84
     gpkg_writer.py       écriture GeoPackage, métadonnées de synchronisation
     monitoring.py        styles, couches de contrôle qualité et de couverture
+    publish.py           couche publique, carte web, vue temporelle, PostGIS, PMTiles
   workers/tasks.py       exécution en tâche de fond (QgsTask)
   gui/                   fenêtre principale et pages
   utils/                 conversions, journal, traductions
@@ -169,3 +172,18 @@ Pas encore testé en réel : le téléchargement des pièces jointes (aucun form
 `core/quality.py` ne dépend pas de QGIS. `check()` reçoit des `Record` (identifiant, agent, longitude et latitude WGS 84, précision, début, fin) et renvoie un `QcReport` : codes de problème par soumission, voisins trop proches, synthèse par agent. Les doublons sont cherchés dans une grille de mailles légèrement plus grandes que le seuil, puis vérifiés par distance haversine.
 
 `gis/monitoring.py` lit la couche importée (`records_from_layer`), en s'appuyant sur les colonnes enregistrées dans `kc_sync_meta` : questions de type `start` et `end` (ou colonnes `start` et `end`), colonne texte de la question géographique pour la précision. Il produit des couches mémoire (`qc_layer`, `coverage_layer`) et des styles (`style_layer`). Rien n'est écrit dans le GeoPackage importé.
+
+## Publication
+
+`core/privacy.py` classe les champs (`classify_field`, d'après le nom sans accents et le type de question) et traite les positions (`protect_point`, `aggregate`). La grille est en degrés : hauteur de maille fixe, largeur calculée à la latitude du centre de la ligne, pour garder des mailles d'à peu près *d* mètres de côté. Le déplacement aléatoire tire un point uniforme dans un anneau [d/5, d] avec `secrets.SystemRandom`.
+
+`gis/publish.py` construit la copie publique en couche mémoire EPSG:4326 (`public_layer`), puis :
+
+- `webmap_layer` et `zones_webmap_layer` préparent les données de `core/webmap.py` ; la couleur de chaque entité vient de `renderer.symbolForFeature()` de la couche source. Les deux couches gardent le même ordre d'entités ;
+- `enable_temporal` règle `QgsVectorLayerTemporalProperties` (instant depuis un champ date, ou expression `to_datetime()` pour une date en texte, avec cumul) ;
+- `export_postgis` passe par `QgsVectorLayerExporter` et refuse d'écraser sans `overwrite=True` ;
+- `export_pmtiles` écrit un GeoPackage temporaire, puis `gdal.VectorTranslate(format="PMTiles")`.
+
+`core/webmap.py` intègre les données dans des balises `<script type="application/json">` où `<`, `>` et `&` sont encodés en `\u003c`… Le code de la page écrit les valeurs avec `textContent`. Leaflet 1.9.4 est chargé avec son empreinte SRI ; la politique CSP n'autorise que unpkg.com et tile.openstreetmap.org.
+
+Le test PostGIS (`test_postgis_export`) ne tourne que si `KC_TEST_PG` contient une chaîne de connexion vers une base de test avec PostGIS.

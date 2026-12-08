@@ -141,7 +141,7 @@ mp.run_coverage()
 shot("monitor_coverage")
 # rendu de la carte avec les couches produites, pour vérifier les styles
 from qgis.core import QgsMapRendererParallelJob, QgsMapSettings, QgsRectangle  # noqa: E402
-from qgis.PyQt.QtCore import QSize  # noqa: E402
+from qgis.PyQt.QtCore import QSize, Qt  # noqa: E402
 by_name = {x.name(): x for x in QgsProject.instance().mapLayers().values()}
 qc_l = next(x for n, x in by_name.items() if n.startswith("enquete (") and ("qualit" in n or "quality" in n))
 cov_l = next(x for n, x in by_name.items() if n.startswith("enquete (") and x is not qc_l)
@@ -157,6 +157,27 @@ for label_, layers_ in (("map_points", [imported, zones]), ("map_qc", [qc_l, imp
     job.renderedImage().save(os.path.join(OUT, f"{label_}.png"))
 names = [x.name() for x in QgsProject.instance().mapLayers().values()]
 print("SUIVI", mp.c_total.value_label.text() if hasattr(mp.c_total, "value_label") else "", names)
+
+# publication : champs, grille, carte web, temps, PMTiles
+pp = dlg.pages["publish"]
+dlg.open_page("publish")
+pp.layer_combo.setCurrentIndex(pp.layer_combo.findData(imported.id()))
+pp.zones_combo.setCurrentIndex(pp.zones_combo.findData(cov_l.id()))
+unchecked = [pp.fields.item(i).data(256) for i in range(pp.fields.count())
+             if pp.fields.item(i).checkState() != Qt.CheckState.Checked]
+shot("publish_page")
+html_path = pp.export_html(os.path.join(OUT, "carte_publique.html"))
+pp.enable_time()
+shot("publish_done")
+pm = pp.export_pmtiles(os.path.join(OUT, "publique.pmtiles"))
+pp.mode_combo.setCurrentIndex(pp.mode_combo.findData("aggregate"))
+pp.min_count.setValue(2)
+pp.distance.setValue(5000)
+pp.export_html(os.path.join(OUT, "carte_mailles.html"))
+html = open(html_path, encoding="utf-8").read()
+print("PUBLICATION", "decoches", unchecked, "html", len(html), "agents absents",
+      all(a not in html for a in ("awa", "moussa", "testeur")),
+      "temps", imported.temporalProperties().isActive(), "pmtiles", bool(pm) and os.path.getsize(pm))
 dlg.close()
 QgsProject.instance().removeAllMapLayers()
 app.exitQgis()

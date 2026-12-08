@@ -1,6 +1,6 @@
 # KoboConnector : guide d'utilisation
 
-Version 1.1.0. Plugin QGIS publié par Allaye GUINDO.
+Version 1.2.0. Plugin QGIS publié par Allaye GUINDO.
 
 KoboConnector relie QGIS à un serveur KoboToolbox. Il sert à trois choses :
 
@@ -182,11 +182,62 @@ Choisissez une couche de polygones (communes, villages, zones d'énumération). 
 
 Une soumission située dans deux zones qui se chevauchent est comptée dans chacune. Une zone dont l'objectif est vide ou nul n'a pas de taux et n'est pas dessinée.
 
-## 8. Rapports
+## 8. Publication
+
+Cette page prépare une copie d'une couche à montrer en dehors de l'équipe. Elle accepte toute couche vectorielle du projet ; pour une couche importée par KoboConnector, elle connaît aussi le type de chaque question. La couche d'origine ne change jamais.
+
+### Champs publiés
+
+La liste montre tous les champs de la couche. Sont décochés d'office :
+
+| Raison | Exemples |
+|---|---|
+| donnée personnelle | nom, prénom, téléphone, courriel, adresse, CNI, NINA, passeport, date de naissance |
+| agent ou appareil | `submitted_by`, identifiant de l'appareil |
+| pièce jointe | questions photo, audio, vidéo, fichier |
+| position ou GPS | colonne texte du géopoint, précision, latitude, longitude |
+| champ technique | identifiants internes, empreintes et état de synchronisation |
+
+La détection repose sur le nom des champs et le type des questions. Elle peut se tromper dans les deux sens : `nom_site` est décoché alors qu'il désigne un lieu, et un champ appelé `q12` qui contient un nom ne sera pas repéré. Relisez la liste avant chaque publication. « Tout cocher » et « Suggestion » permettent de repartir de zéro.
+
+### Positions
+
+| Traitement | Ce qui est publié |
+|---|---|
+| Grille | chaque point au centre de sa maille (250 m par défaut) |
+| Déplacement aléatoire | chaque point déplacé au hasard, d'au moins un cinquième et d'au plus la distance choisie ; le tirage change à chaque export |
+| Comptage par maille | des carrés avec le nombre de soumissions, sans aucun autre champ ; les mailles sous le minimum (5 par défaut) ne sont pas publiées |
+| Positions exactes | la position d'origine, à réserver aux lieux publics |
+
+Une ligne ou un polygone (parcelle, contour de concession) devient le point de sa surface : sa forme exacte pourrait désigner un ménage.
+
+« Couche publique dans QGIS » ajoute au projet la copie telle qu'elle sera publiée, pour la vérifier avant l'export.
+
+### Carte web autonome
+
+« Exporter la carte HTML… » produit un seul fichier, à envoyer par courriel ou à déposer sur un site. La carte reprend les couleurs du style de la couche dans QGIS (par exemple le style par statut de validation de la page Suivi de collecte). Si ce style repose sur un champ retiré, comme l'agent, la carte prend une couleur unique et n'a pas de légende, car celle-ci citerait les valeurs du champ.
+
+Une couche de zones peut être ajoutée sous les points, par exemple la couche de couverture. Si un champ de date est choisi, un curseur montre la collecte jour par jour, avec un bouton Lecture. En comptage par maille il n'y a pas de curseur : un cumul jour par jour ferait réapparaître des mailles sous le minimum.
+
+Pour s'afficher, la carte a besoin d'internet : la bibliothèque Leaflet vient d'unpkg.com et le fond de carte d'OpenStreetMap. Le fichier vérifie l'empreinte de Leaflet avant de l'exécuter.
+
+### Vue dans le temps
+
+« Activer dans QGIS » règle les propriétés temporelles de la couche d'origine sur le champ de date choisi, en cumulant les soumissions. Ouvrez ensuite le contrôleur temporel (Vue > Panneaux > Contrôleur temporel), choisissez une animation par jour et lancez la lecture. « Désactiver » remet la couche dans son état normal. Le tableau donne le nombre de soumissions par jour et le cumul.
+
+### PostGIS
+
+Choisissez une connexion PostgreSQL déjà créée dans le navigateur de QGIS, un schéma et un nom de table. C'est la copie publique qui part. Si la table existe déjà, le plugin demande avant de la remplacer.
+
+### Tuiles PMTiles
+
+Un fichier `.pmtiles` contient des tuiles vectorielles, lisibles par MapLibre, OpenLayers ou QGIS, et s'héberge sur n'importe quel serveur de fichiers. Choisissez les niveaux de zoom minimum et maximum (4 et 14 par défaut). L'export demande le pilote PMTiles de GDAL 3.8 ou plus, présent dans QGIS 3.40.
+
+## 9. Rapports
 
 La page **Rapports** reprend l'historique des envois, imports et synchronisations, avec leurs chiffres. L'historique s'exporte en CSV (séparateur point-virgule, compatible Excel) ou en Excel (.xlsx).
 
-## 9. Paramètres
+## 10. Paramètres
 
 - langue de l'interface (celle de QGIS, français ou anglais) ;
 - dossier par défaut des GeoPackage importés ;
@@ -199,7 +250,7 @@ La page **Rapports** reprend l'historique des envois, imports et synchronisation
 
 Les données du plugin (historique, journaux d'envoi, modèles de correspondance) sont dans le dossier de profil QGIS, sous `koboconnector/`.
 
-## 10. Messages d'erreur fréquents
+## 11. Messages d'erreur fréquents
 
 | Message | Que faire |
 |---|---|
@@ -212,7 +263,7 @@ Les données du plugin (historique, journaux d'envoi, modèles de correspondance
 
 Le détail technique de chaque erreur est écrit dans le *Journal des messages* de QGIS, onglet KoboConnector, avec le jeton masqué.
 
-## 11. Limites connues
+## 12. Limites connues
 
 - Les groupes répétés ne peuvent pas être envoyés depuis une couche.
 - Les pièces jointes ne sont pas envoyées vers Kobo.

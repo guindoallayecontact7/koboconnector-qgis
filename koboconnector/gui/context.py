@@ -28,6 +28,9 @@ DEFAULTS = {
     "qc_min_duration_min": 5,
     "qc_max_duration_min": 180,
     "qc_duplicate_m": 10,
+    "pub_mode": "grid",
+    "pub_distance_m": 250,
+    "pub_min_count": 5,
 }
 
 

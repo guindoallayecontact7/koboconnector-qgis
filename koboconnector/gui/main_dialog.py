@@ -11,6 +11,7 @@ from .export_wizard import ExportWizard
 from .forms_page import FormsPage
 from .import_page import ImportPage
 from .monitor_page import MonitorPage
+from .publish_page import PublishPage
 from .pages import AboutPage, DashboardPage, MappingPage, ReportsPage, SettingsPage
 from .style import QSS
 from .sync_page import SyncPage
@@ -19,6 +20,7 @@ from .widgets import icon, label, repolish
 PAGES = [("dashboard", "nav.dashboard", "dashboard"), ("connection", "nav.connection", "link"),
          ("forms", "nav.forms", "form"), ("export", "nav.export", "upload"), ("import", "nav.import", "download"),
          ("mapping", "nav.mapping", "mapping"), ("sync", "nav.sync", "sync"), ("monitor", "nav.monitor", "check"),
+         ("publish", "nav.publish", "globe"),
          ("reports", "nav.reports", "report"),
          ("settings", "nav.settings", "settings"), ("about", "nav.about", "info")]
 
@@ -93,6 +95,7 @@ class MainDialog(QDialog):
             "mapping": MappingPage(ctx),
             "sync": SyncPage(ctx, scheduler),
             "monitor": MonitorPage(ctx),
+            "publish": PublishPage(ctx),
             "reports": ReportsPage(ctx),
             "settings": SettingsPage(ctx, scheduler),
             "about": AboutPage(ctx),
@@ -120,8 +123,8 @@ class MainDialog(QDialog):
             self.pages["mapping"].refresh()
         elif key == "sync":
             self.pages["sync"].reload_layers()
-        elif key == "monitor":
-            self.pages["monitor"].reload_layers()
+        elif key in ("monitor", "publish"):
+            self.pages[key].reload_layers()
 
     def open_page(self, key, arg=None):
         if key not in self.keys:

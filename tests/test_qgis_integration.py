@@ -312,6 +312,128 @@ class ImportSyncTests(unittest.TestCase):
         self.assertTrue(taux is None or taux.isNull(), taux)
         self.assertEqual(cov2.renderer().classAttribute(), "kc_soumissions")
 
+    def test_publication(self):
+        """Publication : champs retirés, positions généralisées, carte web, temps, PMTiles."""
+        import json
+        import random
+        import re
+
+        from koboconnector import operations as ops
+        from koboconnector.core import privacy as P
+        from koboconnector.core import quality as Q
+        from koboconnector.core import webmap as W
+        from koboconnector.gis import gpkg_writer as G
+        from koboconnector.gis import monitoring as MO
+        from koboconnector.gis import publish as PU
+        ops.do_import(self.client, "aTEST", self.path, "test_form")
+        lyr = G.open_layer(self.path, "test_form")
+        meta = G.load_meta(self.path, "test_form")
+        infos = {i.name: i for i in PU.field_infos(lyr, meta)}
+        self.assertEqual(infos["submitted_by"].reason, P.R_AGENT)
+        self.assertEqual(infos["kc_hash"].reason, P.R_TECHNICAL)
+        self.assertEqual(infos["menages"].reason, "")
+        self.assertTrue(infos["submitted_at"].is_date)
+        exclude = {n for n, i in infos.items() if i.reason}
+
+        # grille de 1 km : 101 (-8.0, 12.65) part au centre de sa maille
+        s = P.PrivacySettings(exclude, P.MODE_GRID, 1000)
+        pub = PU.public_layer(lyr, s, "public", random.Random(1))
+        self.assertEqual((pub.kept, pub.dropped), (2, 0))
+        names = [f.name() for f in pub.layer.fields()]
+        self.assertIn("menages", names)
+        self.assertNotIn("submitted_by", names)
+        self.assertNotIn("kc_hash", names)
+        f101 = next(f for f in pub.layer.getFeatures() if f["kobo_id"] == 101)
+        p = f101.geometry().asPoint()
+        self.assertGreater(Q.distance_m(-8.0, 12.65, p.x(), p.y()), 1)
+        self.assertLess(Q.distance_m(-8.0, 12.65, p.x(), p.y()), 710)
+
+        # agrégation : 2 soumissions éloignées, seuil 2 -> rien de publié
+        agg = PU.public_layer(lyr, P.PrivacySettings(exclude, P.MODE_AGGREGATE, 1000, 2), "mailles")
+        self.assertEqual((agg.kept, agg.dropped), (0, 2))
+        agg1 = PU.public_layer(lyr, P.PrivacySettings(exclude, P.MODE_AGGREGATE, 1000, 1), "mailles")
+        self.assertEqual([f.name() for f in agg1.layer.fields()], [PU.COUNT_FIELD])
+        self.assertEqual(agg1.kept, 2)
+
+        # carte web : style par agent sur la source, mais agent retiré -> couleur unique sans légende
+        MO.style_layer(lyr, MO.STYLE_AGENT)
+        wl = PU.webmap_layer(lyr, pub, s, "Enquête", "submitted_at")
+        self.assertEqual(wl["legend"], [])
+        self.assertEqual([f["t"] for f in wl["features"]], ["2026-11-02", "2026-11-03"])
+        self.assertTrue(wl["time"])
+        MO.style_layer(lyr, MO.STYLE_VALIDATION, "vide")            # champ gardé -> légende
+        wl2 = PU.webmap_layer(lyr, pub, P.PrivacySettings(exclude - {"validation"}, P.MODE_GRID, 1000),
+                              "Enquête", "")
+        self.assertEqual(len(wl2["legend"]), 2)
+        self.assertFalse(wl2["time"])
+        page = W.build_html("Test", [wl], note="grille 1 km")
+        data = json.loads(re.search(r'id="kc-data" type="application/json">(.*?)</script>', page, re.S).group(1))
+        props = dict(data["layers"][0]["features"][0]["p"])
+        self.assertNotIn("submitted_by", props)
+        self.assertNotIn("testeur", page)                           # nom d'agent absent du fichier
+
+        zone = QgsVectorLayer("Polygon?crs=EPSG:4326&field=nom:string", "zones", "memory")
+        z = QgsFeature(zone.fields())
+        z.setAttributes(["Z1"])
+        z.setGeometry(QgsGeometry.fromWkt("POLYGON((-8.2 12.5,-7.8 12.5,-7.8 12.8,-8.2 12.8,-8.2 12.5))"))
+        zone.dataProvider().addFeatures([z])
+        zl = PU.zones_webmap_layer(zone, "Zones")
+        self.assertEqual(zl["features"][0]["g"]["type"], "Polygon")
+
+        # vue temporelle : champ date réel, puis champ texte
+        self.assertTrue(PU.enable_temporal(lyr, "submitted_at"))
+        tp = lyr.temporalProperties()
+        self.assertTrue(tp.isActive())
+        self.assertTrue(tp.accumulateFeatures())
+        self.assertFalse(PU.enable_temporal(lyr, "absent"))
+        PU.disable_temporal(lyr)
+        self.assertFalse(lyr.temporalProperties().isActive())
+
+        # PMTiles
+        if PU.pmtiles_available():
+            from osgeo import ogr
+            out = os.path.join(self.dir, "public.pmtiles")
+            PU.export_pmtiles(pub.layer, out, "enquete", 0, 10)
+            ds = ogr.Open(out)
+            self.assertIsNotNone(ds)
+            self.assertEqual(ds.GetDriver().GetName(), "PMTiles")
+            self.assertEqual(ds.GetLayer(0).GetName(), "enquete")
+            ds = None
+
+    @unittest.skipUnless(os.environ.get("KC_TEST_PG"), "KC_TEST_PG non défini (ex. host=... dbname=... user=...)")
+    def test_postgis_export(self):
+        """Export PostGIS sur une base de test : création, refus sans écrasement, écrasement."""
+        from qgis.core import QgsDataSourceUri, QgsProviderRegistry
+
+        from koboconnector import operations as ops
+        from koboconnector.core import privacy as P
+        from koboconnector.gis import gpkg_writer as G
+        from koboconnector.gis import publish as PU
+        ops.do_import(self.client, "aTEST", self.path, "test_form")
+        lyr = G.open_layer(self.path, "test_form")
+        pub = PU.public_layer(lyr, P.PrivacySettings({"submitted_by"}, P.MODE_GRID, 500), "public")
+        md = QgsProviderRegistry.instance().providerMetadata("postgres")
+        name = "kc_test_temporaire"
+        uri = QgsDataSourceUri(os.environ["KC_TEST_PG"]).uri(False)
+        md.saveConnection(md.createConnection(uri, {"saveUsername": True}), name)
+        try:
+            self.assertIn(name, PU.postgres_connections())
+            conn = md.findConnection(name)
+            if conn.tableExists("public", "kc_enquete"):
+                conn.dropVectorTable("public", "kc_enquete")
+            self.assertEqual(PU.export_postgis(pub.layer, name, "public", "kc_enquete"), 2)
+            with self.assertRaises(PU.TableExists):
+                PU.export_postgis(pub.layer, name, "public", "kc_enquete")
+            self.assertEqual(PU.export_postgis(pub.layer, name, "public", "kc_enquete", overwrite=True), 2)
+            back = QgsVectorLayer(conn.tableUri("public", "kc_enquete"), "back", "postgres")
+            self.assertTrue(back.isValid())
+            self.assertEqual(back.featureCount(), 2)
+            self.assertEqual(back.fields().indexFromName("submitted_by"), -1)
+            self.assertGreaterEqual(back.fields().indexFromName("menages"), 0)
+            conn.dropVectorTable("public", "kc_enquete")
+        finally:
+            md.deleteConnection(name)
+
 
 if __name__ == "__main__":
     unittest.main()

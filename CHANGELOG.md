@@ -2,6 +2,20 @@
 
 Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Les numéros suivent le versionnage sémantique.
 
+## [1.2.0] - 2026-12-08
+
+### Ajouté
+
+- Nouvelle page **Publication**, pour préparer une copie publiable d'une couche :
+  - champs publiés : les champs qui ressemblent à une donnée personnelle (nom, prénom, téléphone, adresse, pièce d'identité), l'agent ou l'appareil, les pièces jointes, les positions GPS en texte et les champs techniques sont décochés par défaut. La liste reste modifiable ;
+  - positions : exactes, ramenées au centre d'une maille, déplacées au hasard (entre un cinquième de la distance et la distance choisie) ou comptées par maille, sans autre champ, avec un minimum de soumissions par maille. Une ligne ou un polygone devient le point de sa surface ;
+  - aperçu de la couche publique dans QGIS.
+- Carte web autonome : un seul fichier HTML avec les données intégrées, les couleurs du style QGIS, une couche de zones facultative et un curseur de dates avec lecture jour par jour. Leaflet est chargé depuis unpkg avec une empreinte SRI et le fichier déclare une politique CSP. Si le style repose sur un champ retiré, la carte prend une couleur unique sans légende.
+- Vue dans le temps : activation du contrôleur temporel de QGIS sur la couche (soumissions cumulées jour après jour) et tableau des soumissions par jour.
+- Export de la couche publique vers une table PostGIS, par une connexion déjà enregistrée dans QGIS. Une table existante n'est remplacée qu'après confirmation.
+- Export de la couche publique en tuiles vectorielles PMTiles (pilote GDAL, GDAL 3.8 ou plus).
+- Tests : modules de confidentialité et de carte web, publication dans QGIS, export PostGIS sur une base de test (81 tests).
+
 ## [1.1.0] - 2026-12-08
 
 ### Ajouté

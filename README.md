@@ -4,7 +4,7 @@
 
 Plugin QGIS qui relie QGIS et KoboToolbox. Publié et développé par Allaye GUINDO. Licence GPL v2 ou ultérieure.
 
-Version 1.1.0. QGIS 3.40 ou plus récent.
+Version 1.2.0. QGIS 3.40 ou plus récent.
 
 ## Ce que fait le plugin
 
@@ -13,6 +13,8 @@ Version 1.1.0. QGIS 3.40 ou plus récent.
 - **Envoi vers Kobo** : un assistant en sept étapes transforme les entités d'une couche en soumissions d'un formulaire déployé. Correspondance des champs avec propositions automatiques (jamais silencieuses en cas de doute), contrôle des valeurs et des contraintes, aperçu, essai à blanc, reprise d'un envoi interrompu sans doublon.
 - **Import depuis Kobo** : soumissions vers GeoPackage, avec filtres (dates, identifiants, statut de validation), pièces jointes et identifiants Kobo conservés.
 - **Synchronisation** : comparaison d'une couche importée avec le serveur (nouvelles, modifiées, supprimées, conflits). Rien n'est écrasé sans confirmation. Vérification automatique pendant la session QGIS, limitée à l'ajout des nouvelles soumissions.
+- **Suivi de collecte** : couleurs par agent, statut ou jour, contrôle qualité des soumissions, couverture par zone.
+- **Publication** : copie publique d'une couche (champs sensibles retirés, positions généralisées), carte web en un seul fichier HTML avec curseur de dates, table PostGIS, tuiles PMTiles, vue dans le temps dans QGIS.
 - **Rapports** : historique des opérations, export CSV et Excel.
 - Interface en français et en anglais. Les opérations longues tournent en tâche de fond et peuvent être annulées.
 
@@ -49,4 +51,4 @@ run_tests.bat      lance tous les tests avec le Python de QGIS
 
 ## English summary
 
-KoboConnector is a QGIS plugin (3.40+) that sends layer features as new submissions to deployed KoboToolbox forms, imports submissions into GeoPackage layers and compares those layers with the server. Tokens are stored in the QGIS authentication manager. The interface is available in French and English. Version 1.0.0 was tested against a live KoboToolbox Global server (sending, resume, import, synchronization).
+KoboConnector is a QGIS plugin (3.40+) that sends layer features as new submissions to deployed KoboToolbox forms, imports submissions into GeoPackage layers and compares those layers with the server. It also monitors a collection (quality checks, coverage by zone) and publishes a public copy of a layer, with sensitive fields removed and positions generalised, as a standalone HTML web map, a PostGIS table or a PMTiles file. Tokens are stored in the QGIS authentication manager. The interface is available in French and English. Version 1.0.0 was tested against a live KoboToolbox Global server (sending, resume, import, synchronization).

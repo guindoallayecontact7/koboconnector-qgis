@@ -1,6 +1,6 @@
 # KoboConnector : référence de l'API Python
 
-Version 1.1.0. Les modules de `koboconnector.core` et `koboconnector.utils.converters` n'utilisent pas QGIS et peuvent servir dans un script. Les modules `gis`, `operations` et `workers` demandent une session QGIS.
+Version 1.2.0. Les modules de `koboconnector.core` et `koboconnector.utils.converters` n'utilisent pas QGIS et peuvent servir dans un script. Les modules `gis`, `operations` et `workers` demandent une session QGIS.
 
 Exemple, depuis la console Python de QGIS :
 
@@ -109,6 +109,18 @@ KoboClient(server_url, token, kc_url=None, timeout=60.0, retries=3, session=None
 ## core.authentication.AccountManager
 
 `accounts()`, `get(id)`, `active()`, `set_active(id)`, `save_account(name, server_key, server_url, token, kc_url="", username="", remember=True, account_id=None)`, `delete_account(id)`, `token(acc)`, `has_token(acc)`, `client(acc, **kwargs)`, `disconnect(id=None)`, `is_connected(id)`.
+
+## core.privacy
+
+- `classify_field(name, qtype="", media=False) -> str` : raison de retirer le champ par défaut (`personal`, `agent`, `media`, `location`, `technical`) ou chaîne vide.
+- `PrivacySettings(exclude, mode, distance_m, min_count)` : `mode` vaut `exact`, `grid`, `jitter` ou `aggregate`.
+- `protect_point(lon, lat, settings, rng=None) -> (lon, lat)` : position publiée d'un point.
+- `aggregate(points, cell_m, min_count) -> (cells, dropped)` : comptage par maille ; `dropped` est le nombre de points des mailles retirées.
+
+## core.webmap
+
+- `build_html(title, layers, note="", basemap=True, texts=None, generated="", lang="fr") -> str` : page HTML complète. Format des couches dans la docstring.
+- `daily_counts(dates) -> [(jour, nombre, cumul)]`.
 
 ## operations (QGIS requis)
 
