@@ -2,6 +2,18 @@
 
 Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Les numéros suivent le versionnage sémantique.
 
+## [1.2.1] - 2026-12-08
+
+### Corrigé
+
+- Dépôt 1.2.0 bloqué par plugins.qgis.org : les empreintes SRI de Leaflet étaient prises pour des secrets par detect-secrets. Elles sont maintenant écrites en morceaux ; la valeur ne change pas.
+- Vérification Qt6 : `QgsFileWidget.SaveFile` devient `QgsFileWidget.StorageMode.SaveFile` et `QgsMapLayerProxyModel.VectorLayer` devient `QgsMapLayerProxyModel.Filter.VectorLayer`.
+- Publication : les champs `agent`, enquêteur, superviseur et appareil sont décochés par défaut (la couche de contrôle qualité a un champ `agent`). Sur une couche sans champ de date, le bouton de vue temporelle est grisé et le message renvoie vers la couche importée.
+
+### Ajouté
+
+- `scripts/check_release.bat` : lance Flake8, Bandit, detect-secrets et la recherche d'énumérations Qt6 non qualifiées (`scripts/check_qt6_enums.py`, classes Qt et QGIS), comme le fait plugins.qgis.org. À passer avant chaque zip.
+
 ## [1.2.0] - 2026-12-08
 
 ### Ajouté

@@ -1,6 +1,6 @@
 # KoboConnector : référence de l'API Python
 
-Version 1.2.0. Les modules de `koboconnector.core` et `koboconnector.utils.converters` n'utilisent pas QGIS et peuvent servir dans un script. Les modules `gis`, `operations` et `workers` demandent une session QGIS.
+Version 1.2.1. Les modules de `koboconnector.core` et `koboconnector.utils.converters` n'utilisent pas QGIS et peuvent servir dans un script. Les modules `gis`, `operations` et `workers` demandent une session QGIS.
 
 Exemple, depuis la console Python de QGIS :
 

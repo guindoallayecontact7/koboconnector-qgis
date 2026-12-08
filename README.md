@@ -4,7 +4,7 @@
 
 Plugin QGIS qui relie QGIS et KoboToolbox. Publié et développé par Allaye GUINDO. Licence GPL v2 ou ultérieure.
 
-Version 1.2.0. QGIS 3.40 ou plus récent.
+Version 1.2.1. QGIS 3.40 ou plus récent.
 
 ## Ce que fait le plugin
 

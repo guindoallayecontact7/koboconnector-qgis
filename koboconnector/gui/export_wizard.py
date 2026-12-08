@@ -84,7 +84,7 @@ class ExportWizard(QWidget):
         row = QHBoxLayout()
         row.addWidget(label(tr("layer.choose")))
         self.layer_combo = QgsMapLayerComboBox()
-        self.layer_combo.setFilters(QgsMapLayerProxyModel.VectorLayer)
+        self.layer_combo.setFilters(QgsMapLayerProxyModel.Filter.VectorLayer)
         self.layer_combo.layerChanged.connect(self._on_layer)
         row.addWidget(self.layer_combo, 1)
         lay.addLayout(row)

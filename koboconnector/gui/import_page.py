@@ -91,7 +91,7 @@ class ImportPage(QWidget):
         ol.addRow("", self.labels)
         ol.addRow("", self.media)
         self.path = QgsFileWidget()
-        self.path.setStorageMode(QgsFileWidget.SaveFile)
+        self.path.setStorageMode(QgsFileWidget.StorageMode.SaveFile)
         self.path.setFilter("GeoPackage (*.gpkg)")
         ol.addRow(tr("imp.output"), self.path)
         self.layer_name = QLineEdit()

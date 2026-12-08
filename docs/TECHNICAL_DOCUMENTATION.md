@@ -1,6 +1,6 @@
 # KoboConnector : documentation technique
 
-Version 1.2.0.
+Version 1.2.1.
 
 ## 1. Organisation du code
 
@@ -187,3 +187,7 @@ Pas encore testé en réel : le téléchargement des pièces jointes (aucun form
 `core/webmap.py` intègre les données dans des balises `<script type="application/json">` où `<`, `>` et `&` sont encodés en `\u003c`… Le code de la page écrit les valeurs avec `textContent`. Leaflet 1.9.4 est chargé avec son empreinte SRI ; la politique CSP n'autorise que unpkg.com et tile.openstreetmap.org.
 
 Le test PostGIS (`test_postgis_export`) ne tourne que si `KC_TEST_PG` contient une chaîne de connexion vers une base de test avec PostGIS.
+
+## Contrôles avant livraison
+
+`scripts\check_release.bat` reproduit les contrôles automatiques de plugins.qgis.org : Flake8 (sans E501), Bandit, detect-secrets et `scripts/check_qt6_enums.py`. Ce dernier lit chaque `Classe.MEMBRE` importé de `qgis.*` et signale les valeurs d'énumération écrites sans leur nom d'énumération, y compris les alias de classe vers `Qgis` (`QgsMapLayerProxyModel.Filter`). Le script s'arrête en échec s'il reste un problème ; on ne construit le zip qu'après un passage complet.

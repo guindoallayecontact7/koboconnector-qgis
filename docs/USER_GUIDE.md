@@ -1,6 +1,6 @@
 # KoboConnector : guide d'utilisation
 
-Version 1.2.0. Plugin QGIS publié par Allaye GUINDO.
+Version 1.2.1. Plugin QGIS publié par Allaye GUINDO.
 
 KoboConnector relie QGIS à un serveur KoboToolbox. Il sert à trois choses :
 
