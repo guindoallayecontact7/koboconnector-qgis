@@ -9,9 +9,8 @@ import webbrowser
 
 from qgis.core import QgsMapLayerProxyModel, QgsProject
 from qgis.gui import QgsExpressionLineEdit, QgsMapLayerComboBox
-from qgis.PyQt.QtCore import Qt
 from qgis.PyQt.QtGui import QFont
-from qgis.PyQt.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QFileDialog, QFormLayout, QGridLayout,
+from qgis.PyQt.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QFileDialog, QGridLayout,
                                  QHBoxLayout, QInputDialog, QMessageBox, QPlainTextEdit, QRadioButton,
                                  QStackedWidget, QVBoxLayout, QWidget)
 
@@ -369,7 +368,7 @@ class ExportWizard(QWidget):
         self.json_view = QPlainTextEdit()
         self.json_view.setReadOnly(True)
         f = QFont("Consolas")
-        f.setStyleHint(QFont.Monospace)
+        f.setStyleHint(QFont.StyleHint.Monospace)
         self.json_view.setFont(f)
         lay.addWidget(self.json_view, 1)
         self.stack.addWidget(w)
@@ -382,7 +381,7 @@ class ExportWizard(QWidget):
                 continue
             out.append({"id": self.form.id_string,
                         "submission": build_submission(r.values, "uuid:…", self.form.version,
-                                                      formhub_uuid=self.form.formhub_uuid)})
+                                                       formhub_uuid=self.form.formhub_uuid)})
             if len(out) >= 20:
                 break
         self.json_view.setPlainText(json.dumps(out, ensure_ascii=False, indent=2))
@@ -559,7 +558,7 @@ class ExportWizard(QWidget):
         dry = self.dry.isChecked()
         if not dry:
             msg = self.confirm_text.text()
-            if QMessageBox.question(self, "KoboConnector", msg + "\n\n" + tr("exp.send") + " ?") != QMessageBox.Yes:
+            if QMessageBox.question(self, "KoboConnector", msg + "\n\n" + tr("exp.send") + " ?") != QMessageBox.StandardButton.Yes:
                 return
         client = self.ctx.new_client()
         kc = self.ctx.account.kc_url if self.ctx.account else ""
@@ -669,7 +668,7 @@ class ExportWizard(QWidget):
             return
         layer = QgsProject.instance().mapLayer(j.data.get("layer_id") or "")
         if layer is None:
-            layer = next((l for l in L.vector_layers() if l.publicSource() == j.data.get("layer_source")), None)
+            layer = next((lyr for lyr in L.vector_layers() if lyr.publicSource() == j.data.get("layer_source")), None)
         if layer is None:
             self.banner.show_message(tr("exp.resume_layer_missing", layer=j.data.get("layer_name")), "error")
             return

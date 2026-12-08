@@ -7,16 +7,16 @@ import os
 import sqlite3
 from typing import Dict, List, Optional, Tuple
 
-from qgis.core import (QgsCoordinateTransformContext, QgsFeature, QgsField, QgsFields, QgsGeometry,
-                       QgsVectorFileWriter, QgsVectorLayer, QgsWkbTypes)
-from qgis.PyQt.QtCore import QDate, QDateTime, Qt, QTime, QVariant
+from qgis.core import (Qgis, QgsCoordinateTransformContext, QgsFeature, QgsField, QgsFields, QgsGeometry,
+                       QgsVectorFileWriter, QgsVectorLayer)
+from qgis.PyQt.QtCore import QDate, QDateTime, QMetaType, Qt, QTime
 
 from ..core.import_engine import Column, ImportTable
 from ..gis.layer_manager import WGS84
 
 META_TABLE = "kc_sync_meta"
-WKB = {"point": QgsWkbTypes.Point, "line": QgsWkbTypes.LineString, "polygon": QgsWkbTypes.Polygon,
-       "none": QgsWkbTypes.NoGeometry}
+WKB = {"point": Qgis.WkbType.Point, "line": Qgis.WkbType.LineString, "polygon": Qgis.WkbType.Polygon,
+       "none": Qgis.WkbType.NoGeometry}
 
 
 def qt_value(v):
@@ -25,7 +25,7 @@ def qt_value(v):
     if isinstance(v, dt.datetime):
         if v.tzinfo is not None:
             v = v.astimezone(dt.timezone.utc).replace(tzinfo=None)
-        return QDateTime(QDate(v.year, v.month, v.day), QTime(v.hour, v.minute, v.second), Qt.UTC)
+        return QDateTime(QDate(v.year, v.month, v.day), QTime(v.hour, v.minute, v.second), Qt.TimeSpec.UTC)
     if isinstance(v, dt.date):
         return QDate(v.year, v.month, v.day)
     if isinstance(v, dt.time):
@@ -34,8 +34,8 @@ def qt_value(v):
 
 
 def _qfield(c: Column) -> QgsField:
-    t = {"integer": QVariant.LongLong, "decimal": QVariant.Double, "date": QVariant.Date,
-         "datetime": QVariant.DateTime}.get(c.family, QVariant.String)
+    t = {"integer": QMetaType.Type.LongLong, "decimal": QMetaType.Type.Double, "date": QMetaType.Type.QDate,
+         "datetime": QMetaType.Type.QDateTime}.get(c.family, QMetaType.Type.QString)
     return QgsField(c.name, t)
 
 
@@ -56,13 +56,13 @@ def write_table(table: ImportTable, path: str, layer_name: str, overwrite_layer:
     opts.layerName = layer_name
     opts.fileEncoding = "UTF-8"
     if os.path.exists(path):
-        opts.actionOnExistingFile = (QgsVectorFileWriter.CreateOrOverwriteLayer if overwrite_layer
-                                     else QgsVectorFileWriter.AppendToLayerNoNewFields)
+        opts.actionOnExistingFile = (QgsVectorFileWriter.ActionOnExistingFile.CreateOrOverwriteLayer if overwrite_layer
+                                     else QgsVectorFileWriter.ActionOnExistingFile.AppendToLayerNoNewFields)
     else:
-        opts.actionOnExistingFile = QgsVectorFileWriter.CreateOrOverwriteFile
+        opts.actionOnExistingFile = QgsVectorFileWriter.ActionOnExistingFile.CreateOrOverwriteFile
     writer = QgsVectorFileWriter.create(path, fields, WKB[table.geom_kind], WGS84,
                                         QgsCoordinateTransformContext(), opts)
-    if writer.hasError() != QgsVectorFileWriter.NoError:
+    if writer.hasError() != QgsVectorFileWriter.WriterError.NoError:
         msg = writer.errorMessage()
         del writer
         raise IOError(msg)
@@ -84,8 +84,8 @@ def write_table(table: ImportTable, path: str, layer_name: str, overwrite_layer:
 def save_meta(path: str, layer_name: str, meta: dict) -> None:
     con = sqlite3.connect(path, timeout=30)
     try:
-        con.execute(f"CREATE TABLE IF NOT EXISTS {META_TABLE} (layer TEXT PRIMARY KEY, meta TEXT, updated TEXT)")
-        con.execute(f"INSERT OR REPLACE INTO {META_TABLE} (layer, meta, updated) VALUES (?, ?, ?)",
+        con.execute("CREATE TABLE IF NOT EXISTS kc_sync_meta (layer TEXT PRIMARY KEY, meta TEXT, updated TEXT)")
+        con.execute("INSERT OR REPLACE INTO kc_sync_meta (layer, meta, updated) VALUES (?, ?, ?)",
                     (layer_name, json.dumps(meta, ensure_ascii=False, default=str),
                      dt.datetime.now().isoformat(timespec="seconds")))
         con.commit()
@@ -98,7 +98,7 @@ def load_meta(path: str, layer_name: str) -> Optional[dict]:
         return None
     con = sqlite3.connect(path, timeout=30)
     try:
-        row = con.execute(f"SELECT meta FROM {META_TABLE} WHERE layer = ?", (layer_name,)).fetchone()
+        row = con.execute("SELECT meta FROM kc_sync_meta WHERE layer = ?", (layer_name,)).fetchone()
     except sqlite3.OperationalError:
         return None
     finally:
@@ -111,7 +111,7 @@ def synced_layers(path: str) -> List[str]:
         return []
     con = sqlite3.connect(path, timeout=30)
     try:
-        return [r[0] for r in con.execute(f"SELECT layer FROM {META_TABLE} ORDER BY layer")]
+        return [r[0] for r in con.execute("SELECT layer FROM kc_sync_meta ORDER BY layer")]
     except sqlite3.OperationalError:
         return []
     finally:
@@ -140,11 +140,17 @@ def open_layer(path: str, layer_name: str) -> QgsVectorLayer:
     return lyr
 
 
+def missing_columns(layer: QgsVectorLayer, columns: List[Column]) -> List[Column]:
+    """Colonnes de la table qui n'existent pas encore dans la couche (questions ajoutées au
+    formulaire depuis l'import). Comparaison sans tenir compte de la casse, comme GeoPackage."""
+    existing = {f.name().lower() for f in layer.fields()}
+    return [c for c in columns if c.name.lower() not in existing]
+
+
 def add_missing_fields(layer: QgsVectorLayer, columns: List[Column]) -> List[str]:
     """Ajoute les colonnes apparues dans le formulaire (nouvelle version) sans toucher aux
-    colonnes existantes. Renvoie les noms ajoutés."""
-    existing = {f.name().lower() for f in layer.fields()}
-    new = [c for c in columns if c.name.lower() not in existing]
+    colonnes existantes ni aux valeurs déjà présentes. Renvoie les noms ajoutés."""
+    new = missing_columns(layer, columns)
     if new:
         layer.dataProvider().addAttributes([_qfield(c) for c in new])
         layer.updateFields()
@@ -158,7 +164,7 @@ def feature_index(layer: QgsVectorLayer) -> Dict[int, int]:
     if idx < 0:
         return out
     from qgis.core import QgsFeatureRequest
-    req = QgsFeatureRequest().setFlags(QgsFeatureRequest.NoGeometry).setSubsetOfAttributes([idx])
+    req = QgsFeatureRequest().setFlags(Qgis.FeatureRequestFlag.NoGeometry).setSubsetOfAttributes([idx])
     for f in layer.getFeatures(req):
         v = f[idx]
         if v is not None and not (hasattr(v, "isNull") and v.isNull()):

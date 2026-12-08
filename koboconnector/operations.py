@@ -13,10 +13,10 @@ from typing import Callable, Dict, List, Optional
 
 from qgis.core import QgsFeature, QgsFeatureRequest, QgsGeometry
 
-from .core import import_engine as I
+from .core import import_engine as ie
 from .core import synchronization as S
 from .core.asset_manager import FormSchema, parse_form
-from .core.import_engine import Column, ImportOptions
+from .core.import_engine import ImportOptions
 from .gis import gpkg_writer as G
 from .utils.converters import ConversionError, line_to_geotrace, point_to_geopoint, ring_to_geoshape
 
@@ -104,7 +104,7 @@ def do_import(client, uid: str, path: str, layer_name: str, *, options: ImportOp
     form = parse_form(asset, language)
     progress(2)
     subs = fetch_all(client, uid, query, lambda p: progress(2 + p * 0.7), cancelled, max_items, page_size)
-    table = I.flatten(form, subs, options)
+    table = ie.flatten(form, subs, options)
     progress(75)
     res = ImportResult(path=path, layer_name=layer_name, total_remote=len(subs), geom_kind=table.geom_kind,
                        form_name=form.name)
@@ -116,7 +116,7 @@ def do_import(client, uid: str, path: str, layer_name: str, *, options: ImportOp
         "format": "koboconnector-sync/1", "form_uid": uid, "form_name": form.name,
         "server": client.base, "account_id": account_id, "geom_key": table.geom_key,
         "geom_kind": table.geom_kind, "query": query, "options": options.__dict__,
-        "language": language, "hash_columns": I.question_columns(table.columns),
+        "language": language, "hash_columns": ie.question_columns(table.columns),
         "columns": G.columns_to_meta(table.columns),
         "last_sync": dt.datetime.now().astimezone().isoformat(timespec="seconds"),
         "with_media": with_media, "page_size": page_size})
@@ -133,10 +133,15 @@ class SyncAnalysis:
     layer_name: str
     meta: dict
     form: FormSchema
-    table: I.ImportTable
+    table: ie.ImportTable
     plan: S.SyncPlan
     remote_by_id: Dict[int, int] = field(default_factory=dict)  # kobo_id -> index dans table.rows
     local_status: Dict[int, S.LocalState] = field(default_factory=dict)
+    new_columns: List[str] = field(default_factory=list)  # questions ajoutées au formulaire depuis l'import
+
+    @property
+    def has_work(self) -> bool:
+        return self.plan.has_changes or bool(self.new_columns)
 
 
 def _geom_wkt(g: QgsGeometry) -> str:
@@ -154,9 +159,9 @@ def read_local_states(layer, hash_columns: List[str]) -> List[S.LocalState]:
         if kid is None or (hasattr(kid, "isNull") and kid.isNull()):
             continue
         vals = {c: f[c] for c in present}
-        cur = I.local_hash(vals, present, _geom_wkt(f.geometry()))
-        out.append(S.LocalState(f.id(), int(kid), I.norm_value(f["kc_hash"]), I.norm_value(f["kc_local_hash"]),
-                                cur, I.norm_value(f["kc_sync_status"])))
+        cur = ie.local_hash(vals, present, _geom_wkt(f.geometry()))
+        out.append(S.LocalState(f.id(), int(kid), ie.norm_value(f["kc_hash"]), ie.norm_value(f["kc_local_hash"]),
+                                cur, ie.norm_value(f["kc_sync_status"])))
     return out
 
 
@@ -174,15 +179,16 @@ def sync_analyze(client, path: str, layer_name: str, progress: Progress = _noop,
     opts = ImportOptions(**{k: v for k, v in (meta.get("options") or {}).items()
                             if k in ImportOptions.__dataclass_fields__})
     opts.geometry = meta.get("geom_key") or opts.geometry
-    table = I.flatten(form, subs, opts)
+    table = ie.flatten(form, subs, opts)
     layer = G.open_layer(path, layer_name)
-    states = read_local_states(layer, meta.get("hash_columns") or I.question_columns(table.columns))
+    states = read_local_states(layer, meta.get("hash_columns") or ie.question_columns(table.columns))
     remote = {int(r["kobo_id"]): r["kc_hash"] for r in table.rows if r.get("kobo_id") is not None}
     plan = S.make_plan(remote, states)
     progress(100)
     return SyncAnalysis(path, layer_name, meta, form, table, plan,
                         {int(r["kobo_id"]): i for i, r in enumerate(table.rows) if r.get("kobo_id") is not None},
-                        {s.kobo_id: s for s in states})
+                        {s.kobo_id: s for s in states},
+                        [c.name for c in G.missing_columns(layer, table.columns)])
 
 
 def _local_geo_value(geom: QgsGeometry, qtype: str) -> Optional[str]:
@@ -245,11 +251,11 @@ def sync_apply(client, an: SyncAnalysis, actions: Dict[str, List[int]], progress
             continue
         feat = layer.getFeature(fid)
         local_vals = {c: feat[c] for c in editable_cols if fields.indexFromName(c) >= 0}
-        data = S.changed_values(local_vals, rows[ridx], {c: editable_cols[c] for c in local_vals}, I.norm_value)
+        data = S.changed_values(local_vals, rows[ridx], {c: editable_cols[c] for c in local_vals}, ie.norm_value)
         if geo_q is not None:
             local_geo = _local_geo_value(feat.geometry(), geo_q.type)
             remote_wkt = an.table.wkts[ridx] or ""
-            if local_geo and I._round_wkt(_geom_wkt(feat.geometry())) != I._round_wkt(remote_wkt):
+            if local_geo and ie._round_wkt(_geom_wkt(feat.geometry())) != ie._round_wkt(remote_wkt):
                 data[geo_q.xpath] = local_geo
         if not data:
             continue
@@ -266,7 +272,7 @@ def sync_apply(client, an: SyncAnalysis, actions: Dict[str, List[int]], progress
     refreshed = {}
     if pushed_ids:
         subs = list(client.iter_submissions(uid, query={"_id": {"$in": pushed_ids}}))
-        t2 = I.flatten(an.form, subs, ImportOptions(**{k: v for k, v in (an.meta.get("options") or {}).items()
+        t2 = ie.flatten(an.form, subs, ImportOptions(**{k: v for k, v in (an.meta.get("options") or {}).items()
                                                         if k in ImportOptions.__dataclass_fields__}))
         for r, w in zip(t2.rows, t2.wkts):
             refreshed[int(r["kobo_id"])] = (r, w)
@@ -351,7 +357,7 @@ def sync_apply(client, an: SyncAnalysis, actions: Dict[str, List[int]], progress
         prov.changeAttributeValues(status_changes)
 
     meta = dict(an.meta)
-    meta["hash_columns"] = sorted(set(meta.get("hash_columns") or []) | set(I.question_columns(an.table.columns)))
+    meta["hash_columns"] = sorted(set(meta.get("hash_columns") or []) | set(ie.question_columns(an.table.columns)))
     meta["columns"] = G.columns_to_meta(an.table.columns)
     meta["last_sync"] = dt.datetime.now().astimezone().isoformat(timespec="seconds")
     G.save_meta(an.path, an.layer_name, meta)

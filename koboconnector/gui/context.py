@@ -24,6 +24,10 @@ DEFAULTS = {
     "check_constraints": True,
     "sync_auto": False,
     "sync_minutes": 15,
+    "qc_max_accuracy_m": 20,
+    "qc_min_duration_min": 5,
+    "qc_max_duration_min": 180,
+    "qc_duplicate_m": 10,
 }
 
 
@@ -126,6 +130,6 @@ class AppContext(QObject):
         if not self.iface:
             return
         from qgis.core import Qgis
-        lvl = {"info": Qgis.Info, "success": Qgis.Success, "warning": Qgis.Warning,
-               "error": Qgis.Critical}.get(level, Qgis.Info)
+        lvl = {"info": Qgis.MessageLevel.Info, "success": Qgis.MessageLevel.Success, "warning": Qgis.MessageLevel.Warning,
+               "error": Qgis.MessageLevel.Critical}.get(level, Qgis.MessageLevel.Info)
         self.iface.messageBar().pushMessage("KoboConnector", text, lvl, duration)

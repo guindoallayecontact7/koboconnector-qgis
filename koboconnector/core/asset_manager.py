@@ -217,7 +217,7 @@ def parse_form(asset: dict, preferred_language: Optional[str] = None) -> FormSch
                       id_string=deployed_xform_id(asset),
                       version=asset.get("deployed_version_id") or asset.get("version_id") or "",
                       questions=questions, deployed=bool(asset.get("has_deployment")),
-                      languages=[l for l in langs if l],
+                      languages=[lg for lg in langs if lg],
                       formhub_uuid=str(asset.get("deployment__uuid") or ""))
 
 

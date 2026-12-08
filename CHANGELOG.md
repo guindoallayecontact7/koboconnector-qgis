@@ -2,6 +2,27 @@
 
 Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Les numéros suivent le versionnage sémantique.
 
+## [1.1.0] - 2026-12-08
+
+### Ajouté
+
+- Synchronisation : quand le formulaire a été redéployé avec de nouvelles questions, la comparaison le signale et « Appliquer » crée les colonnes correspondantes dans la couche. Les valeurs existantes ne changent pas ; les nouvelles soumissions arrivent avec leurs réponses. La synchronisation automatique crée aussi ces colonnes, puisque cela ne modifie aucune donnée. Les colonnes des questions retirées du formulaire restent dans la couche.
+- Tests d'intégration de la synchronisation avec nouvelles questions et du suivi de collecte, tests unitaires du contrôle qualité (71 tests).
+- Page À propos : adresse électronique de contact, cliquable.
+- Nouvelle page **Suivi de collecte**, pour une couche importée :
+  - couleurs par agent, par statut de validation ou par jour de soumission ;
+  - contrôle qualité : soumissions sans position, GPS imprécis (4e nombre du géopoint), entretien trop court ou trop long (questions start et end), positions en double à moins de X mètres, points hors d'une zone d'étude. Les seuils sont réglables et un seuil à 0 désactive le contrôle. Le résultat est une couche des soumissions signalées, colorée par problème, avec une synthèse par agent et par problème ;
+  - couverture : nombre de soumissions par zone (couche de polygones) et, avec un champ objectif, taux de réalisation coloré de 0 à plus de 100 %.
+  Les couches produites sont des couches mémoire : la couche importée et ses empreintes de synchronisation ne changent pas.
+
+### Modifié
+
+- Préparation de l'envoi sur plugins.qgis.org : code vérifié avec Flake8 (hors longueur de ligne) et Bandit, sans remarque restante.
+- Énumérations Qt et QGIS écrites sous leur forme qualifiée (`Qt.AlignmentFlag.AlignTop`, `Qgis.WkbType.Point`, `QMetaType.Type.QString`…), comme l'exigent Qt6 et QGIS 4. Les valeurs sont identiques sous QGIS 3.
+- Empreintes SHA1 des soumissions marquées `usedforsecurity=False` : même résultat, les couches déjà importées restent synchronisables.
+- Les erreurs ignorées (journal d'envoi illisible, jeton déjà absent du coffre) sont maintenant écrites dans le journal.
+- Imports inutilisés retirés. Ces changements ne modifient pas le comportement.
+
 ## [1.0.1] - 2026-12-08
 
 ### Modifié

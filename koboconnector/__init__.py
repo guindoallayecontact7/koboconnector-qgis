@@ -3,7 +3,7 @@
 Connect. Transfer. Synchronize.
 """
 
-__version__ = "1.0.1"
+__version__ = "1.1.0"
 
 
 def classFactory(iface):  # noqa: N802 (nom imposé par QGIS)

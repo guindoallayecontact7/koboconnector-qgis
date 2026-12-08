@@ -26,7 +26,7 @@ def button(text: str, kind: str = "", slot=None, icon_name: str = "") -> QPushBu
         b.setIcon(icon(icon_name))
     if slot:
         b.clicked.connect(slot)
-    b.setCursor(Qt.PointingHandCursor)
+    b.setCursor(Qt.CursorShape.PointingHandCursor)
     return b
 
 
@@ -58,7 +58,7 @@ class Banner(QLabel):
         super().__init__(parent)
         self.setObjectName("Banner")
         self.setWordWrap(True)
-        self.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        self.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         self.hide()
 
     def show_message(self, text: str, level: str = "info"):
@@ -84,7 +84,7 @@ class Card(QFrame):
             ic = QLabel()
             ic.setPixmap(icon(icon_name).pixmap(28, 28))
             ic.setFixedSize(40, 40)
-            ic.setAlignment(Qt.AlignCenter)
+            ic.setAlignment(Qt.AlignmentFlag.AlignCenter)
             ic.setStyleSheet(f"background: {QColor(accent).lighter(185).name()}; border-radius: 20px;")
             lay.addWidget(ic)
         col = QVBoxLayout()
@@ -94,7 +94,7 @@ class Card(QFrame):
         col.addWidget(self.value)
         col.addWidget(self.title)
         lay.addLayout(col, 1)
-        self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
 
     def set_value(self, value, tooltip: str = ""):
         self.value.setText(str(value))
@@ -143,11 +143,11 @@ def make_table(headers: List[str], stretch_last: bool = True, sortable: bool = F
     t = QTableWidget(0, len(headers))
     t.setHorizontalHeaderLabels(headers)
     t.setAlternatingRowColors(True)
-    t.setSelectionBehavior(QAbstractItemView.SelectRows)
-    t.setEditTriggers(QAbstractItemView.NoEditTriggers)
+    t.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+    t.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
     t.verticalHeader().setVisible(False)
     t.horizontalHeader().setStretchLastSection(stretch_last)
-    t.horizontalHeader().setSectionResizeMode(QHeaderView.Interactive)
+    t.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
     t.setSortingEnabled(sortable)
     t.setWordWrap(False)
     return t
@@ -156,13 +156,13 @@ def make_table(headers: List[str], stretch_last: bool = True, sortable: bool = F
 def item(value, data=None, align_right: bool = False, color: Optional[str] = None) -> QTableWidgetItem:
     if isinstance(value, (int, float)) and not isinstance(value, bool):
         it = QTableWidgetItem()
-        it.setData(Qt.DisplayRole, value)
+        it.setData(Qt.ItemDataRole.DisplayRole, value)
     else:
         it = QTableWidgetItem("" if value is None else str(value))
     if data is not None:
-        it.setData(Qt.UserRole, data)
+        it.setData(Qt.ItemDataRole.UserRole, data)
     if align_right:
-        it.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
+        it.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
     if color:
         it.setForeground(QColor(color))
     return it

@@ -6,11 +6,12 @@ import os
 from qgis.PyQt.QtCore import Qt, QUrl
 from qgis.PyQt.QtGui import QDesktopServices, QPixmap
 from qgis.PyQt.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QFormLayout, QGridLayout, QGroupBox,
-                                 QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMessageBox,
+                                 QHBoxLayout, QLabel, QLineEdit, QMessageBox,
                                  QSpinBox, QTextBrowser, QVBoxLayout, QWidget)
 
 from ..core import history as H
 from ..utils.i18n import tr
+from ..utils.logger import log
 from .widgets import Banner, Card, button, hint, item, label, make_table, section, short_date
 
 PLUGIN_DIR = os.path.dirname(os.path.dirname(__file__))
@@ -132,7 +133,8 @@ class MappingPage(QWidget):
             try:
                 with open(path, encoding="utf-8") as fh:
                     data = json.load(fh)
-            except Exception:
+            except (OSError, ValueError) as exc:  # journal illisible : non affiché
+                log("warning", f"{name} : {exc}")
                 continue
             r = self.table.rowCount()
             self.table.insertRow(r)
@@ -145,8 +147,8 @@ class MappingPage(QWidget):
         rows = self.table.selectionModel().selectedRows()
         if not rows:
             return
-        path = self.table.item(rows[0].row(), 0).data(Qt.UserRole)
-        if QMessageBox.question(self, "KoboConnector", f"{tr('btn.delete')} : {os.path.basename(path)} ?") == QMessageBox.Yes:
+        path = self.table.item(rows[0].row(), 0).data(Qt.ItemDataRole.UserRole)
+        if QMessageBox.question(self, "KoboConnector", f"{tr('btn.delete')} : {os.path.basename(path)} ?") == QMessageBox.StandardButton.Yes:
             os.remove(path)
             self.refresh()
 
@@ -232,7 +234,7 @@ class ReportsPage(QWidget):
         self.banner.show_message(tr("rep.saved", path=path), "success")
 
     def clear(self):
-        if QMessageBox.question(self, "KoboConnector", tr("rep.clear_confirm")) == QMessageBox.Yes:
+        if QMessageBox.question(self, "KoboConnector", tr("rep.clear_confirm")) == QMessageBox.StandardButton.Yes:
             self.ctx.history.clear()
             self.ctx.history_changed.emit()
 
@@ -319,7 +321,7 @@ class SettingsPage(QWidget):
         self.banner.show_message(tr("set.saved"), "success")
 
     def _forget(self):
-        if QMessageBox.question(self, "KoboConnector", tr("set.forget_confirm")) != QMessageBox.Yes:
+        if QMessageBox.question(self, "KoboConnector", tr("set.forget_confirm")) != QMessageBox.StandardButton.Yes:
             return
         self.ctx.disconnect()
         for acc in self.ctx.accounts.accounts():
@@ -334,9 +336,9 @@ class AboutPage(QWidget):
         super().__init__(parent)
         root = QHBoxLayout(self)
         logo = QLabel()
-        logo.setPixmap(QPixmap(os.path.join(PLUGIN_DIR, "icon.png")).scaled(128, 128, Qt.KeepAspectRatio,
-                                                                           Qt.SmoothTransformation))
-        logo.setAlignment(Qt.AlignTop)
+        logo.setPixmap(QPixmap(os.path.join(PLUGIN_DIR, "icon.png")).scaled(128, 128, Qt.AspectRatioMode.KeepAspectRatio,
+                                                                            Qt.TransformationMode.SmoothTransformation))
+        logo.setAlignment(Qt.AlignmentFlag.AlignTop)
         root.addWidget(logo)
         col = QVBoxLayout()
         text = QTextBrowser()

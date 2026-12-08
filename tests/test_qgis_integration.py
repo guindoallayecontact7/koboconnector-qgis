@@ -12,7 +12,7 @@ import unittest
 from fakes import form_asset, submissions
 
 try:
-    from qgis.core import (QgsApplication, QgsFeature, QgsField, QgsGeometry, QgsPointXY, QgsProject,
+    from qgis.core import (QgsApplication, QgsFeature, QgsGeometry, QgsPointXY, QgsProject,
                            QgsVectorLayer)
     from qgis.PyQt.QtCore import QDate
     HAVE_QGIS = True
@@ -130,10 +130,10 @@ class ImportSyncTests(unittest.TestCase):
         self.client = FakeClient()
 
     def test_import_then_sync_cycle(self):
-        from koboconnector import operations as O
+        from koboconnector import operations as ops
         from koboconnector.core import synchronization as S
         from koboconnector.gis import gpkg_writer as G
-        res = O.do_import(self.client, "aTEST", self.path, "test_form")
+        res = ops.do_import(self.client, "aTEST", self.path, "test_form")
         self.assertEqual(res.count, 2)
         lyr = G.open_layer(self.path, "test_form")
         self.assertEqual(lyr.featureCount(), 2)
@@ -144,7 +144,7 @@ class ImportSyncTests(unittest.TestCase):
         self.assertEqual(G.load_meta(self.path, "test_form")["form_uid"], "aTEST")
 
         # 1. Rien n'a changé : tout est identique
-        an = O.sync_analyze(self.client, self.path, "test_form")
+        an = ops.sync_analyze(self.client, self.path, "test_form")
         self.assertEqual(an.plan.unchanged, [101, 102], an.plan.counts())
         self.assertFalse(an.plan.has_changes)
 
@@ -156,12 +156,12 @@ class ImportSyncTests(unittest.TestCase):
         lyr = G.open_layer(self.path, "test_form")
         fid102 = G.feature_index(lyr)[102]
         lyr.dataProvider().changeAttributeValues({fid102: {lyr.fields().indexFromName("menages"): 41}})
-        an = O.sync_analyze(self.client, self.path, "test_form")
+        an = ops.sync_analyze(self.client, self.path, "test_form")
         self.assertEqual((an.plan.new, an.plan.remote_changed, an.plan.local_changed), ([103], [101], [102]))
 
         # 3. Application avec envoi des modifications locales
         actions = S.resolve(an.plan, push_local_changes=True)
-        r = O.sync_apply(self.client, an, actions)
+        r = ops.sync_apply(self.client, an, actions)
         self.assertEqual((r.inserted, r.updated, r.pushed), (1, 1, 1), r.errors)
         self.assertEqual(self.client.patches, [([102], {"infos/menages": "41"})])
         lyr = G.open_layer(self.path, "test_form")
@@ -170,16 +170,16 @@ class ImportSyncTests(unittest.TestCase):
         self.assertEqual(lyr.getFeature(idx[101])["menages"], 15)
 
         # 4. Après application : de nouveau tout identique
-        an = O.sync_analyze(self.client, self.path, "test_form")
+        an = ops.sync_analyze(self.client, self.path, "test_form")
         self.assertFalse(an.plan.has_changes, an.plan.counts())
 
         # 5. Conflit et suppression côté Kobo
         self.client.subs[0]["nom_site"] = "Distant"
         lyr.dataProvider().changeAttributeValues({idx[101]: {lyr.fields().indexFromName("nom_site"): "Local"}})
         self.client.subs = [s for s in self.client.subs if s["_id"] != 103]
-        an = O.sync_analyze(self.client, self.path, "test_form")
+        an = ops.sync_analyze(self.client, self.path, "test_form")
         self.assertEqual((an.plan.conflicts, an.plan.deleted_remote), ([101], [103]))
-        r = O.sync_apply(self.client, an, S.resolve(an.plan))
+        r = ops.sync_apply(self.client, an, S.resolve(an.plan))
         self.assertEqual((r.flagged_deleted, r.kept), (1, 1))
         lyr = G.open_layer(self.path, "test_form")
         idx = G.feature_index(lyr)
@@ -188,23 +188,129 @@ class ImportSyncTests(unittest.TestCase):
         self.assertEqual(lyr.getFeature(idx[103])["kc_sync_status"], "deleted_remote")
 
     def test_geometry_edit_is_pushed(self):
-        from koboconnector import operations as O
+        from koboconnector import operations as ops
         from koboconnector.core import synchronization as S
         from koboconnector.gis import gpkg_writer as G
-        O.do_import(self.client, "aTEST", self.path, "test_form")
+        ops.do_import(self.client, "aTEST", self.path, "test_form")
         lyr = G.open_layer(self.path, "test_form")
         fid = G.feature_index(lyr)[101]
         lyr.dataProvider().changeGeometryValues({fid: QgsGeometry.fromWkt("POINT(-8.5 12.7)")})
-        an = O.sync_analyze(self.client, self.path, "test_form")
+        an = ops.sync_analyze(self.client, self.path, "test_form")
         self.assertEqual(an.plan.local_changed, [101])
-        O.sync_apply(self.client, an, S.resolve(an.plan, push_local_changes=True))
+        ops.sync_apply(self.client, an, S.resolve(an.plan, push_local_changes=True))
         self.assertEqual(self.client.patches[-1], ([101], {"position": "12.7 -8.5 0 0"}))
         # Après l'envoi, la colonne texte GPS suit la nouvelle valeur et plus rien n'est en attente
         # (bug trouvé en test réel le 08/12/2026 : l'entité restait « modifiée dans QGIS »).
         lyr = G.open_layer(self.path, "test_form")
         self.assertEqual(lyr.getFeature(fid)["position"], "12.7 -8.5 0 0")
-        an = O.sync_analyze(self.client, self.path, "test_form")
+        an = ops.sync_analyze(self.client, self.path, "test_form")
         self.assertFalse(an.plan.has_changes, an.plan.counts())
+
+    def test_new_form_questions_become_columns(self):
+        """Formulaire redéployé avec deux questions de plus : la synchronisation crée les
+        colonnes, remplit les nouvelles soumissions et ne touche pas aux anciennes."""
+        from koboconnector import operations as ops
+        from koboconnector.core import synchronization as S
+        from koboconnector.gis import gpkg_writer as G
+        ops.do_import(self.client, "aTEST", self.path, "test_form")
+        lyr = G.open_layer(self.path, "test_form")
+        avant = {f.id(): f.attributes() for f in lyr.getFeatures()}
+        n_champs = lyr.fields().count()
+
+        v2 = form_asset()
+        survey = v2["content"]["survey"]
+        pos = next(i for i, q in enumerate(survey) if q.get("name") == "code")
+        survey[pos:pos] = [
+            {"type": "text", "name": "telephone", "label": ["Téléphone"], "$xpath": "telephone"},
+            {"type": "integer", "name": "nb_puits", "label": ["Nombre de puits"], "$xpath": "nb_puits"}]
+        v2["deployed_version_id"] = "vTEST2"
+        self.client.get_asset = lambda uid: v2
+
+        # 1. Aucune soumission nouvelle : les colonnes manquantes sont quand même détectées
+        an = ops.sync_analyze(self.client, self.path, "test_form")
+        self.assertFalse(an.plan.has_changes, an.plan.counts())
+        self.assertEqual(an.new_columns, ["telephone", "nb_puits"])
+        self.assertTrue(an.has_work)
+        r = ops.sync_apply(self.client, an, S.resolve(an.plan))
+        self.assertEqual(r.added_fields, ["telephone", "nb_puits"], r.errors)
+        lyr = G.open_layer(self.path, "test_form")
+        self.assertEqual(lyr.fields().count(), n_champs + 2)
+        self.assertGreaterEqual(lyr.fields().indexFromName("nb_puits"), 0)
+        for f in lyr.getFeatures():     # anciennes valeurs intactes, nouvelles colonnes vides
+            self.assertEqual(f.attributes()[:n_champs], avant[f.id()])
+            for nom in ("telephone", "nb_puits"):
+                v = f[nom]
+                self.assertTrue(v is None or (hasattr(v, "isNull") and v.isNull()), (nom, v))
+
+        # 2. Ensuite rien n'est en attente : les colonnes vides ne comptent pas comme une modification locale
+        an = ops.sync_analyze(self.client, self.path, "test_form")
+        self.assertFalse(an.has_work, (an.plan.counts(), an.new_columns))
+
+        # 3. Une soumission faite avec la nouvelle version arrive avec ses réponses
+        new = copy.deepcopy(self.client.subs[1])
+        new.update({"_id": 104, "_uuid": "44444444-4444-4444-4444-444444444444", "telephone": "70000000",
+                    "nb_puits": "3", "__version__": "vTEST2"})
+        self.client.subs.append(new)
+        an = ops.sync_analyze(self.client, self.path, "test_form")
+        self.assertEqual((an.plan.new, an.new_columns), ([104], []))
+        ops.sync_apply(self.client, an, S.resolve(an.plan))
+        lyr = G.open_layer(self.path, "test_form")
+        f = lyr.getFeature(G.feature_index(lyr)[104])
+        self.assertEqual((f["telephone"], f["nb_puits"]), ("70000000", 3))
+        an = ops.sync_analyze(self.client, self.path, "test_form")
+        self.assertFalse(an.has_work, (an.plan.counts(), an.new_columns))
+
+    def test_collection_monitoring(self):
+        """Suivi de collecte : lecture de la couche, contrôle qualité, styles, couverture."""
+        from koboconnector import operations as ops
+        from koboconnector.core import quality as Q
+        from koboconnector.gis import gpkg_writer as G
+        from koboconnector.gis import monitoring as MO
+        extra = copy.deepcopy(self.client.subs[0])     # même position que 101 et GPS imprécis
+        extra.update({"_id": 103, "_uuid": "33333333-3333-3333-3333-333333333333", "_submitted_by": "agent2",
+                      "position": "12.65 -8.0 350 45", "start": "2026-11-04T09:00:00",
+                      "end": "2026-11-04T09:02:00"})
+        self.client.subs.append(extra)
+        ops.do_import(self.client, "aTEST", self.path, "test_form")
+        lyr = G.open_layer(self.path, "test_form")
+        meta = G.load_meta(self.path, "test_form")
+        recs = {r.kobo_id: r for r in MO.records_from_layer(lyr, meta)}
+        self.assertEqual(sorted(recs), [101, 102, 103])
+        self.assertEqual((recs[101].accuracy_m, recs[103].accuracy_m), (5.0, 45.0))
+        self.assertAlmostEqual(recs[101].lat, 12.65)
+        self.assertEqual(recs[103].duration_min, 2.0)
+        self.assertIsNone(recs[101].duration_min)
+
+        zone = QgsVectorLayer("Polygon?crs=EPSG:4326&field=nom:string&field=objectif:integer", "zones", "memory")
+        z = QgsFeature(zone.fields())
+        z.setAttributes(["Z1", 4])
+        z.setGeometry(QgsGeometry.fromWkt("POLYGON((-8.2 12.5,-7.8 12.5,-7.8 12.8,-8.2 12.8,-8.2 12.5))"))
+        zone.dataProvider().addFeatures([z])
+        hors = MO.outside_ids(list(recs.values()), zone)
+        self.assertEqual(hors, {102})
+        rep = Q.check(list(recs.values()), Q.QcSettings(), hors)
+        self.assertEqual(rep.issues[103], [Q.GPS_ACCURACY, Q.TOO_SHORT, Q.DUPLICATE])
+        self.assertEqual(rep.issues[101], [Q.DUPLICATE])
+        self.assertEqual(rep.issues[102], [Q.OUTSIDE])
+
+        labels = {c: c.upper() for c in Q.ISSUES}
+        qc = MO.qc_layer(list(recs.values()), rep, "qc", labels)
+        self.assertEqual(qc.featureCount(), 3)
+        f103 = next(f for f in qc.getFeatures() if f["kobo_id"] == 103)
+        self.assertEqual((f103["probleme"], f103["nb_problemes"], f103["proche_de"]), ("GPS_ACCURACY", 3, "101"))
+        self.assertEqual(len(qc.renderer().categories()), 3)
+
+        self.assertEqual(MO.style_layer(lyr, MO.STYLE_AGENT), 2)          # testeur, agent2
+        self.assertEqual(MO.style_layer(lyr, MO.STYLE_VALIDATION, "vide"), 2)  # Approved + vide
+        self.assertEqual(MO.style_layer(lyr, MO.STYLE_DATE), 2)           # 02/11 et 03/11
+
+        cov = MO.coverage_layer(lyr, zone, "couverture", "objectif")
+        f = next(cov.getFeatures())
+        self.assertEqual((f["nom"], f["kc_soumissions"], f["kc_objectif"], f["kc_taux_pct"]), ("Z1", 2, 4.0, 50.0))
+        cov2 = MO.coverage_layer(lyr, zone, "couverture")
+        taux = next(cov2.getFeatures())["kc_taux_pct"]
+        self.assertTrue(taux is None or taux.isNull(), taux)
+        self.assertEqual(cov2.renderer().classAttribute(), "kc_soumissions")
 
 
 if __name__ == "__main__":

@@ -11,6 +11,7 @@ déjà arrivé : rien n'est créé deux fois.
 
 import datetime as dt
 import json
+import logging
 import os
 import time
 import uuid
@@ -76,7 +77,8 @@ class ExportJournal:
             if name.startswith("export_") and name.endswith(".json"):
                 try:
                     j = ExportJournal.load(os.path.join(folder, name))
-                except Exception:
+                except Exception as exc:  # journal illisible : ignoré
+                    logging.getLogger("KoboConnector").warning("journal d'envoi illisible %s : %s", name, exc)
                     continue
                 if j.pending_fids():
                     out.append(j)

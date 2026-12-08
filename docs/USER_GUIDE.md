@@ -1,12 +1,14 @@
 # KoboConnector : guide d'utilisation
 
-Version 1.0.1. Plugin QGIS publié par Allaye GUINDO.
+Version 1.1.0. Plugin QGIS publié par Allaye GUINDO.
 
 KoboConnector relie QGIS à un serveur KoboToolbox. Il sert à trois choses :
 
 - envoyer les entités d'une couche QGIS comme nouvelles soumissions d'un formulaire Kobo déjà déployé ;
 - importer les soumissions d'un formulaire dans une couche GeoPackage ;
 - comparer ensuite cette couche avec le serveur et appliquer les changements que vous acceptez.
+
+La page **Suivi de collecte** aide ensuite à surveiller une collecte en cours à partir de la couche importée.
 
 Le plugin ne crée pas de formulaire, ne modifie pas la structure d'un formulaire et ne supprime aucune soumission.
 
@@ -129,19 +131,62 @@ La page **Synchronisation** liste les couches du projet issues d'un import KoboC
 
 Rien n'est appliqué avant que vous cliquiez sur **Appliquer**. Pour chaque conflit, vous choisissez la version à garder.
 
+Si le formulaire a été redéployé avec de nouvelles questions, la comparaison l'indique et **Appliquer** crée les colonnes correspondantes dans la couche. Les entités déjà présentes gardent leurs valeurs, avec ces colonnes vides ; les soumissions faites avec la nouvelle version arrivent avec leurs réponses. Une question retirée du formulaire garde sa colonne dans la couche. Un changement de type d'une question existante n'est pas pris en compte : dans ce cas, réimportez le formulaire.
+
 L'option « Envoyer vers Kobo les modifications faites dans QGIS » est décochée par défaut. Si vous la cochez, seules les valeurs simples et la position GPS sont envoyées vers les soumissions existantes. Les groupes répétés, les pièces jointes et les suppressions ne le sont pas.
 
 KoboConnector ne propose pas une synchronisation bidirectionnelle complète. Il compare, liste et applique ce que vous acceptez.
 
 ### Synchronisation automatique
 
-Pendant la session QGIS, le plugin peut vérifier le serveur à intervalle régulier (15 minutes par défaut). En automatique, seules les nouvelles soumissions sont ajoutées. Les mises à jour et les conflits attendent votre confirmation. La synchronisation automatique s'arrête à la fermeture de QGIS.
+Pendant la session QGIS, le plugin peut vérifier le serveur à intervalle régulier (15 minutes par défaut). En automatique, seules les nouvelles soumissions et les colonnes des nouvelles questions sont ajoutées. Les mises à jour et les conflits attendent votre confirmation. La synchronisation automatique s'arrête à la fermeture de QGIS.
 
-## 7. Rapports
+## 7. Suivi de collecte
+
+Cette page travaille sur une couche importée par KoboConnector. Elle ne modifie ni la couche ni ses informations de synchronisation : ses résultats sont de nouvelles couches, ajoutées au projet. Ce sont des couches temporaires ; pour les garder, faites clic droit › Rendre permanent dans le panneau des couches.
+
+### Couleurs de la couche
+
+Trois styles sont proposés :
+
+- **par agent** : une couleur par compte KoboCollect (`submitted_by`) ;
+- **par statut de validation** : approuvée en vert, non approuvée en rouge, en attente en orange, sans statut en gris ;
+- **par jour de soumission** : du plus clair (premier jour) au plus foncé (dernier jour).
+
+### Contrôle qualité
+
+Le contrôle signale les soumissions suivantes :
+
+| Problème | Règle |
+|---|---|
+| Sans position | la soumission n'a pas de géométrie |
+| GPS imprécis | précision du géopoint (4e nombre de la valeur Kobo) au-dessus du seuil, 20 m par défaut |
+| Entretien trop court | moins de 5 minutes entre les questions `start` et `end` |
+| Entretien trop long | plus de 180 minutes entre `start` et `end` |
+| Position en double | une autre soumission se trouve à moins de 10 m |
+| Hors de la zone d'étude | le point n'est dans aucun polygone de la couche choisie comme zone d'étude |
+
+Chaque seuil se règle ; à 0, le contrôle correspondant est désactivé. Si le formulaire n'a pas de questions `start` et `end`, ou si la géométrie vient de `_geolocation` (sans précision), ces contrôles sont sautés.
+
+Le résultat comprend :
+
+- une couche « contrôle qualité » avec les soumissions signalées, colorées selon leur premier problème. Ses colonnes donnent tous les problèmes, la précision, la durée et les identifiants des soumissions trop proches ;
+- un tableau par agent : nombre de soumissions, nombre de soumissions signalées, durée médiane d'entretien ;
+- un tableau par problème.
+
+Une soumission signalée n'est pas forcément fausse : deux ménages voisins peuvent être à moins de 10 m, et un entretien court peut être une visite sans réponse. Le contrôle sert à savoir quoi vérifier en priorité.
+
+### Couverture par zone
+
+Choisissez une couche de polygones (communes, villages, zones d'énumération). Le plugin compte les soumissions de chaque zone et crée une couche « couverture ». Si la couche de zones a un champ numérique d'objectif (nombre d'enquêtes prévues), choisissez-le : la couche est alors colorée selon le taux de réalisation, de rouge (moins de 25 %) à vert foncé (100 % et plus). Sans objectif, elle est colorée selon le nombre de soumissions.
+
+Une soumission située dans deux zones qui se chevauchent est comptée dans chacune. Une zone dont l'objectif est vide ou nul n'a pas de taux et n'est pas dessinée.
+
+## 8. Rapports
 
 La page **Rapports** reprend l'historique des envois, imports et synchronisations, avec leurs chiffres. L'historique s'exporte en CSV (séparateur point-virgule, compatible Excel) ou en Excel (.xlsx).
 
-## 8. Paramètres
+## 9. Paramètres
 
 - langue de l'interface (celle de QGIS, français ou anglais) ;
 - dossier par défaut des GeoPackage importés ;
@@ -154,7 +199,7 @@ La page **Rapports** reprend l'historique des envois, imports et synchronisation
 
 Les données du plugin (historique, journaux d'envoi, modèles de correspondance) sont dans le dossier de profil QGIS, sous `koboconnector/`.
 
-## 9. Messages d'erreur fréquents
+## 10. Messages d'erreur fréquents
 
 | Message | Que faire |
 |---|---|
@@ -167,7 +212,7 @@ Les données du plugin (historique, journaux d'envoi, modèles de correspondance
 
 Le détail technique de chaque erreur est écrit dans le *Journal des messages* de QGIS, onglet KoboConnector, avec le jeton masqué.
 
-## 10. Limites connues
+## 11. Limites connues
 
 - Les groupes répétés ne peuvent pas être envoyés depuis une couche.
 - Les pièces jointes ne sont pas envoyées vers Kobo.

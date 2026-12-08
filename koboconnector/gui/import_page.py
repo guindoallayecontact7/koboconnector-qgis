@@ -8,13 +8,13 @@ from qgis.PyQt.QtCore import QDate
 from qgis.PyQt.QtWidgets import (QCheckBox, QComboBox, QDateEdit, QFormLayout, QGroupBox, QHBoxLayout,
                                  QLineEdit, QMessageBox, QScrollArea, QSpinBox, QVBoxLayout, QWidget)
 
-from .. import operations as O
-from ..core import import_engine as I
+from .. import operations as ops
+from ..core import import_engine as ie
 from ..core.asset_manager import parse_form
 from ..gis import gpkg_writer as G
 from ..utils.i18n import error_text, tr
 from ..workers.tasks import run_task
-from .widgets import Banner, ProgressPanel, button, hint, label
+from .widgets import Banner, ProgressPanel, button, label
 
 
 class ImportPage(QWidget):
@@ -143,7 +143,7 @@ class ImportPage(QWidget):
         if not uid:
             return
         f = self.ctx.form(uid)
-        name = O.safe_name(f.name if f else uid)
+        name = ops.safe_name(f.name if f else uid)
         self.layer_name.setText(name)
         self.path.setFilePath(os.path.join(self.ctx.default_output_dir(), f"{name}.gpkg"))
         if uid in self.ctx.asset_cache:
@@ -165,16 +165,16 @@ class ImportPage(QWidget):
         self.geom.addItem(tr("imp.geo_auto"), "auto")
         for q in form.geo_questions():
             self.geom.addItem(f"{q.label} ({q.type})", q.xpath)
-        self.geom.addItem(tr("imp.geo_location"), I.GEOLOCATION)
+        self.geom.addItem(tr("imp.geo_location"), ie.GEOLOCATION)
         self.geom.addItem(tr("imp.geo_none"), "none")
 
     def _query(self):
         ids = None
         if self.use_ids.isChecked():
-            ids = I.parse_id_list(self.ids.text())  # ValueError si illisible
+            ids = ie.parse_id_list(self.ids.text())  # ValueError si illisible
         d_from = self.d_from.date().toString("yyyy-MM-dd") if self.use_dates.isChecked() else None
         d_to = self.d_to.date().toString("yyyy-MM-dd") if self.use_dates.isChecked() else None
-        return I.build_query(d_from, d_to, ids=ids, validation=self.validation.currentData() or None)
+        return ie.build_query(d_from, d_to, ids=ids, validation=self.validation.currentData() or None)
 
     def _count(self):
         uid = self.form_combo.currentData()
@@ -215,22 +215,22 @@ class ImportPage(QWidget):
             return
         if not path.lower().endswith(".gpkg"):
             path += ".gpkg"
-        layer_name = O.safe_name(self.layer_name.text() or "kobo")
+        layer_name = ops.safe_name(self.layer_name.text() or "kobo")
         try:
             query = self._query()
         except ValueError:
             self.banner.show_message(tr("imp.ids_invalid"), "warning")
             return
         existing = self._project_layers_for(path, layer_name)
-        if any(l.isEditable() for l in existing):
+        if any(lyr.isEditable() for lyr in existing):
             self.banner.show_message(tr("imp.layer_open_edit", layer=layer_name), "error")
             return
         if os.path.exists(path) and layer_name in self._gpkg_layers(path):
-            if QMessageBox.question(self, "KoboConnector", tr("imp.overwrite", layer=layer_name)) != QMessageBox.Yes:
+            if QMessageBox.question(self, "KoboConnector", tr("imp.overwrite", layer=layer_name)) != QMessageBox.StandardButton.Yes:
                 return
-            for l in existing:
-                QgsProject.instance().removeMapLayer(l.id())
-        opts = I.ImportOptions(geometry=self.geom.currentData() or "auto", label_values=self.labels.isChecked())
+            for lyr in existing:
+                QgsProject.instance().removeMapLayer(lyr.id())
+        opts = ie.ImportOptions(geometry=self.geom.currentData() or "auto", label_values=self.labels.isChecked())
         client = self.ctx.new_client()
         client.timeout = max(client.timeout, 120)
         with_media = self.media.isChecked()
@@ -245,9 +245,9 @@ class ImportPage(QWidget):
 
         def work(task):
             client.cancelled = task.isCanceled
-            return O.do_import(client, uid, path, layer_name, options=opts, query=query, max_items=max_items,
-                               with_media=with_media, language=lang, account_id=acc_id,
-                               progress=task.setProgress, cancelled=task.isCanceled, page_size=page_size)
+            return ops.do_import(client, uid, path, layer_name, options=opts, query=query, max_items=max_items,
+                                 with_media=with_media, language=lang, account_id=acc_id,
+                                 progress=task.setProgress, cancelled=task.isCanceled, page_size=page_size)
 
         def done(res):
             self.progress.finish()

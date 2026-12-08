@@ -8,8 +8,8 @@ from qgis.PyQt.QtWidgets import (QCheckBox, QComboBox, QGroupBox, QHBoxLayout, Q
                                  QSplitter, QVBoxLayout, QWidget)
 from qgis.PyQt.QtCore import Qt
 
-from .. import operations as O
-from ..core import import_engine as I
+from .. import operations as ops
+from ..core import import_engine as ie
 from ..core import synchronization as S
 from ..gis import gpkg_writer as G
 from ..utils.i18n import error_text, tr
@@ -40,21 +40,21 @@ def synced_project_layers():
     return out
 
 
-def conflict_details(an: O.SyncAnalysis):
+def conflict_details(an: ops.SyncAnalysis):
     """kobo_id -> colonnes qui diffèrent entre QGIS et Kobo (conflits seulement)."""
     out = {}
     if not an.plan.conflicts:
         return out
     layer = G.open_layer(an.path, an.layer_name)
     idx = G.feature_index(layer)
-    cols = [c for c in I.question_columns(an.table.columns) if layer.fields().indexFromName(c) >= 0]
+    cols = [c for c in ie.question_columns(an.table.columns) if layer.fields().indexFromName(c) >= 0]
     for kid in an.plan.conflicts:
         fid, ridx = idx.get(kid), an.remote_by_id.get(kid)
         if fid is None or ridx is None:
             continue
         f = layer.getFeature(fid)
         row = an.table.rows[ridx]
-        out[kid] = [c for c in cols if I.norm_value(f[c]) != I.norm_value(row.get(c))]
+        out[kid] = [c for c in cols if ie.norm_value(f[c]) != ie.norm_value(row.get(c))]
     return out
 
 
@@ -85,7 +85,7 @@ class SyncPage(QWidget):
         self.progress.cancel_requested.connect(lambda: self._task and self._task.cancel())
         root.addWidget(self.progress)
 
-        split = QSplitter(Qt.Horizontal)
+        split = QSplitter(Qt.Orientation.Horizontal)
         left = QWidget()
         ll = QVBoxLayout(left)
         ll.setContentsMargins(0, 0, 0, 0)
@@ -144,7 +144,6 @@ class SyncPage(QWidget):
             self.scheduler.configure()
 
     def reload_layers(self):
-        cur = self.layer_combo.currentData()
         self.layer_combo.blockSignals(True)
         self.layer_combo.clear()
         self._layers = synced_project_layers()
@@ -189,7 +188,7 @@ class SyncPage(QWidget):
 
         def work(task):
             client.cancelled = task.isCanceled
-            an = O.sync_analyze(client, path, name, task.setProgress, task.isCanceled)
+            an = ops.sync_analyze(client, path, name, task.setProgress, task.isCanceled)
             return an, conflict_details(an)
 
         def done(res):
@@ -222,7 +221,11 @@ class SyncPage(QWidget):
             cb.addItem(tr("sync.c.remote"), S.TAKE_REMOTE)
             cb.addItem(tr("sync.c.push"), S.PUSH_LOCAL)
             self.conflicts.setCellWidget(r, 2, cb)
-        if self.analysis.plan.has_changes:
+        if self.analysis.new_columns:
+            cols = self.analysis.new_columns
+            self.banner.show_message(tr("sync.new_columns", n=len(cols), names=names_text(cols)), "info")
+            self.apply_btn.setEnabled(True)
+        elif self.analysis.plan.has_changes:
             self.banner.show_message(tr("sync.intro"), "info")
             self.apply_btn.setEnabled(True)
         else:
@@ -249,6 +252,8 @@ class SyncPage(QWidget):
         actions = S.resolve(an.plan, self._choices(), push_local_changes=self.opt_push.isChecked(),
                             apply_remote_changes=self.opt_remote.isChecked())
         lines = []
+        if an.new_columns:
+            lines.append(tr("sync.line.columns", n=len(an.new_columns), names=names_text(an.new_columns)))
         for key, k in (("insert", "sync.line.insert"), ("update_local", "sync.line.update"),
                        ("push", "sync.line.push"), ("flag_deleted", "sync.line.flag")):
             if actions[key]:
@@ -256,7 +261,7 @@ class SyncPage(QWidget):
         if not lines:
             self.banner.show_message(tr("sync.nothing"), "info")
             return
-        if QMessageBox.question(self, "KoboConnector", tr("sync.confirm", lines="\n".join(lines))) != QMessageBox.Yes:
+        if QMessageBox.question(self, "KoboConnector", tr("sync.confirm", lines="\n".join(lines))) != QMessageBox.StandardButton.Yes:
             return
         client = self.ctx.new_client()
         self.progress.start(tr("common.working"))
@@ -264,13 +269,15 @@ class SyncPage(QWidget):
 
         def work(task):
             client.cancelled = task.isCanceled
-            return O.sync_apply(client, an, actions, task.setProgress, task.isCanceled)
+            return ops.sync_apply(client, an, actions, task.setProgress, task.isCanceled)
 
         def done(res):
             self.progress.finish()
             reload_project_layers(an.path, an.layer_name)
             text = tr("sync.done", ins=res.inserted, upd=res.updated, push=res.pushed, flag=res.flagged_deleted,
                       kept=res.kept)
+            if res.added_fields:
+                text += " " + tr("sync.done_columns", n=len(res.added_fields), names=names_text(res.added_fields))
             if res.errors:
                 text += "\n" + "; ".join(res.errors[:5])
             self.banner.show_message(text, "warning" if res.errors else "success")
@@ -278,7 +285,7 @@ class SyncPage(QWidget):
                                  ok=not res.errors,
                                  counts={"inserted": res.inserted, "updated": res.updated, "sent": 0,
                                          "pushed": res.pushed, "failed": res.push_failed,
-                                         "conflicts": len(an.plan.conflicts)},
+                                         "conflicts": len(an.plan.conflicts), "columns": len(res.added_fields)},
                                  duration_s=res.duration_s, message="; ".join(res.errors[:3]))
             self.analysis = None
             self.cats.setRowCount(0)
@@ -291,6 +298,13 @@ class SyncPage(QWidget):
             self.banner.show_message(error_text(exc), "error")
 
         self._task = run_task(tr("sync.apply"), work, done, fail, on_progress=self.progress.set_progress)
+
+
+def names_text(names, limit=5):
+    """« a, b, c » ou « a, b, c, d, e… (+3) » pour les longues listes."""
+    names = list(names)
+    text = ", ".join(names[:limit])
+    return text + (f"… (+{len(names) - limit})" if len(names) > limit else "")
 
 
 def reload_project_layers(path, layer_name):
@@ -339,11 +353,12 @@ class SyncScheduler(QObject):
 
         def work(task):
             client.cancelled = task.isCanceled
-            an = O.sync_analyze(client, path, name, cancelled=task.isCanceled)
+            an = ops.sync_analyze(client, path, name, cancelled=task.isCanceled)
             acts = S.scheduled_actions(an.plan)
             res = None
-            if acts["insert"]:
-                res = O.sync_apply(client, an, {"insert": acts["insert"]}, cancelled=task.isCanceled)
+            # ajouter des colonnes ne modifie aucune valeur existante : fait aussi en automatique
+            if acts["insert"] or an.new_columns:
+                res = ops.sync_apply(client, an, {"insert": acts["insert"]}, cancelled=task.isCanceled)
             return an, acts, res
 
         def done(out):
@@ -351,9 +366,14 @@ class SyncScheduler(QObject):
             an, acts, res = out
             if res is not None:
                 reload_project_layers(path, name)
-                self.ctx.message(tr("sync.auto_done", n=res.inserted, layer=lyr.name()), "success")
+                if res.added_fields:
+                    self.ctx.message(tr("sync.auto_columns", n=len(res.added_fields), layer=lyr.name(),
+                                        names=names_text(res.added_fields)), "info", 10)
+                if res.inserted:
+                    self.ctx.message(tr("sync.auto_done", n=res.inserted, layer=lyr.name()), "success")
                 self.ctx.add_history("sync", form=an.meta.get("form_name", ""), layer=name,
-                                     counts={"inserted": res.inserted}, duration_s=res.duration_s, message="auto")
+                                     counts={"inserted": res.inserted, "columns": len(res.added_fields)},
+                                     duration_s=res.duration_s, message="auto")
             if acts["pending"]:
                 self.ctx.message(tr("sync.auto_pending", n=len(acts["pending"]), layer=lyr.name()), "info", 10)
 

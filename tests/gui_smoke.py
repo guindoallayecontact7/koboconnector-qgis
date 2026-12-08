@@ -102,6 +102,61 @@ w._show_confirm()
 w.go(5)
 shot("export_6_confirm")
 print("OK", OUT, "valid", w.report.valid_count, "invalid", w.report.invalid_count)
+
+# suivi de collecte : couche importée (client simulé), zone d'étude avec objectif
+import copy  # noqa: E402
+from koboconnector import operations as ops  # noqa: E402
+from koboconnector.gis import gpkg_writer as G  # noqa: E402
+from test_qgis_integration import FakeClient  # noqa: E402
+
+client = FakeClient()
+for i in range(3, 9):
+    s = copy.deepcopy(client.subs[i % 2])
+    s.update({"_id": 100 + i, "_uuid": f"{i:08d}-0000-0000-0000-000000000000",
+              "_submitted_by": ["awa", "moussa", "testeur"][i % 3],
+              "position": f"{12.6 + i * 0.01} {-8.0 + i * 0.01} 0 {[4, 8, 35][i % 3]}",
+              "start": "2026-11-04T09:00:00", "end": f"2026-11-04T09:{[2, 15, 40][i % 3]:02d}:00"})
+    client.subs.append(s)
+gpkg = os.path.join(tempfile.mkdtemp(), "suivi.gpkg")
+ops.do_import(client, "aTEST", gpkg, "enquete")
+imported = G.open_layer(gpkg, "enquete")
+QgsProject.instance().addMapLayer(imported)
+zones = QgsVectorLayer("Polygon?crs=EPSG:4326&field=commune:string&field=objectif:integer", "communes", "memory")
+for nom, obj, wkt in (("Nord", 6, "POLYGON((-8.1 12.62,-7.85 12.62,-7.85 12.75,-8.1 12.75,-8.1 12.62))"),
+                      ("Sud", 10, "POLYGON((-8.1 12.5,-7.85 12.5,-7.85 12.62,-8.1 12.62,-8.1 12.5))")):
+    zf = QgsFeature(zones.fields())
+    zf.setAttributes([nom, obj])
+    zf.setGeometry(QgsGeometry.fromWkt(wkt))
+    zones.dataProvider().addFeatures([zf])
+QgsProject.instance().addMapLayer(zones)
+mp = dlg.pages["monitor"]
+dlg.open_page("monitor")
+mp.area_combo.setCurrentIndex(mp.area_combo.findData(zones.id()))
+mp.zone_combo.setCurrentIndex(mp.zone_combo.findData(zones.id()))
+mp.target_combo.setCurrentIndex(mp.target_combo.findData("objectif"))
+mp.apply_style()
+mp.run_qc()
+shot("monitor_qc")
+mp.run_coverage()
+shot("monitor_coverage")
+# rendu de la carte avec les couches produites, pour vérifier les styles
+from qgis.core import QgsMapRendererParallelJob, QgsMapSettings, QgsRectangle  # noqa: E402
+from qgis.PyQt.QtCore import QSize  # noqa: E402
+by_name = {x.name(): x for x in QgsProject.instance().mapLayers().values()}
+qc_l = next(x for n, x in by_name.items() if n.startswith("enquete (") and ("qualit" in n or "quality" in n))
+cov_l = next(x for n, x in by_name.items() if n.startswith("enquete (") and x is not qc_l)
+for label_, layers_ in (("map_points", [imported, zones]), ("map_qc", [qc_l, imported]), ("map_coverage", [imported, cov_l])):
+    ms = QgsMapSettings()
+    ms.setLayers(layers_)
+    ms.setDestinationCrs(imported.crs())
+    ms.setExtent(QgsRectangle(-8.12, 12.48, -7.83, 12.77))
+    ms.setOutputSize(QSize(500, 500))
+    job = QgsMapRendererParallelJob(ms)
+    job.start()
+    job.waitForFinished()
+    job.renderedImage().save(os.path.join(OUT, f"{label_}.png"))
+names = [x.name() for x in QgsProject.instance().mapLayers().values()]
+print("SUIVI", mp.c_total.value_label.text() if hasattr(mp.c_total, "value_label") else "", names)
 dlg.close()
 QgsProject.instance().removeAllMapLayers()
 app.exitQgis()

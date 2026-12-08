@@ -1,6 +1,6 @@
 # KoboConnector : documentation technique
 
-Version 1.0.1.
+Version 1.1.0.
 
 ## 1. Organisation du code
 
@@ -22,11 +22,13 @@ koboconnector/
     validation.py        contrôle des entités, construction des soumissions
     export_engine.py     journal d'envoi et boucle d'envoi
     import_engine.py     aplatissement des soumissions en colonnes
+    quality.py           contrôle qualité d'une collecte (sans QGIS)
     synchronization.py   comparaison couche ↔ serveur
     history.py           historique, exports CSV et Excel
   gis/
     layer_manager.py     lecture des couches QGIS, reprojection WGS 84
     gpkg_writer.py       écriture GeoPackage, métadonnées de synchronisation
+    monitoring.py        styles, couches de contrôle qualité et de couverture
   workers/tasks.py       exécution en tâche de fond (QgsTask)
   gui/                   fenêtre principale et pages
   utils/                 conversions, journal, traductions
@@ -101,6 +103,8 @@ Filtres (`import_engine.build_query()`), traduits en requête Mongo pour le para
 
 Les paramètres de l'import (formulaire, filtre, options, colonnes) sont enregistrés dans une table `kc_sync_meta` du GeoPackage.
 
+`sync_analyze()` relit la structure actuelle du formulaire. Les colonnes qu'elle produit et que la couche n'a pas encore (`gpkg_writer.missing_columns`, comparaison sans casse) sont listées dans `SyncAnalysis.new_columns`. `sync_apply()` les crée avec `add_missing_fields()` avant d'écrire les entités, puis les ajoute à `hash_columns`. Comme `kc_local_hash` ne prend que les valeurs non vides, une colonne nouvelle et vide ne fait pas passer une entité en « modifiée dans QGIS ».
+
 `synchronization.make_plan()` compare l'état distant et l'état local :
 
 | distant | local | catégorie |
@@ -159,3 +163,9 @@ Tests d'écriture faits le 8 décembre 2026 sur un formulaire de test (`examples
 - import, modification locale (valeur et position) envoyée par `PATCH …/data/bulk/`, modification distante appliquée, conflit résolu ; nouvelle analyse : 9 inchangées.
 
 Pas encore testé en réel : le téléchargement des pièces jointes (aucun formulaire disponible n'en contient), les serveurs EU et personnalisés.
+
+## Suivi de collecte
+
+`core/quality.py` ne dépend pas de QGIS. `check()` reçoit des `Record` (identifiant, agent, longitude et latitude WGS 84, précision, début, fin) et renvoie un `QcReport` : codes de problème par soumission, voisins trop proches, synthèse par agent. Les doublons sont cherchés dans une grille de mailles légèrement plus grandes que le seuil, puis vérifiés par distance haversine.
+
+`gis/monitoring.py` lit la couche importée (`records_from_layer`), en s'appuyant sur les colonnes enregistrées dans `kc_sync_meta` : questions de type `start` et `end` (ou colonnes `start` et `end`), colonne texte de la question géographique pour la précision. Il produit des couches mémoire (`qc_layer`, `coverage_layer`) et des styles (`style_layer`). Rien n'est écrit dans le GeoPackage importé.

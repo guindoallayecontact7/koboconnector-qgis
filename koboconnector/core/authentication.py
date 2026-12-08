@@ -6,8 +6,9 @@ Les réglages non sensibles (nom, serveur, utilisateur) vont dans un stockage cl
 """
 
 import json
+import logging
 import uuid
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass
 from typing import Callable, Dict, List, Optional
 
 from .api_client import KoboClient
@@ -101,7 +102,7 @@ class AccountManager:
             acc = Account(id=uuid.uuid4().hex[:12], name=name, server_key=server_key, server_url=server_url)
             accounts.append(acc)
         old_store, old_ref = (self._store_for(acc), acc.secret_ref) if acc.secret_ref else (None, "")
-        if token is None or token == "":
+        if not token:
             remember = acc.remember if acc.secret_ref else remember  # sans nouveau jeton, on garde le coffre
         acc.name, acc.server_key, acc.server_url = name, server_key, server_url
         acc.kc_url, acc.username, acc.remember = kc_url, username or acc.username, remember
@@ -128,8 +129,8 @@ class AccountManager:
         if acc.secret_ref:
             try:
                 self._store_for(acc).delete(acc.secret_ref)
-            except Exception:
-                pass
+            except Exception as exc:  # jeton déjà absent du coffre : le compte est supprimé quand même
+                logging.getLogger("KoboConnector").debug("suppression du jeton : %s", type(exc).__name__)
         self._save([a for a in accounts if a.id != account_id])
         self._clients.pop(account_id, None)
         if (self.settings.value(ACTIVE_KEY, "") or "") == account_id:

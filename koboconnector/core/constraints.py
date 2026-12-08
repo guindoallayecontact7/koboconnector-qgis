@@ -182,7 +182,8 @@ class _Parser:
         raise Unsupported(str(val))
 
     def call(self, name, args):
-        s = lambda v: "" if v is None else (str(int(v)) if isinstance(v, float) and v.is_integer() else str(v))
+        def s(v):
+            return "" if v is None else (str(int(v)) if isinstance(v, float) and v.is_integer() else str(v))
         if name == "regex" and len(args) == 2:
             return re.fullmatch(str(args[1]), s(args[0])) is not None
         if name == "string-length" and len(args) == 1:

@@ -9,10 +9,10 @@ dans la tâche d'arrière-plan, comme le recommande la documentation PyQGIS.
 from dataclasses import dataclass, field
 from typing import Iterator, List, Optional
 
-from qgis.core import (QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsExpression,
-                       QgsFeatureRequest, QgsGeometry, QgsMapLayer, QgsProject, QgsVectorLayer,
+from qgis.core import (Qgis, QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsExpression,
+                       QgsFeatureRequest, QgsGeometry, QgsProject, QgsVectorLayer,
                        QgsVectorLayerFeatureSource, QgsWkbTypes)
-from qgis.PyQt.QtCore import QVariant
+from qgis.PyQt.QtCore import QMetaType
 
 from ..core.mapping_engine import (F_BOOL, F_DATE, F_DATETIME, F_DEC, F_INT, F_OTHER, F_TEXT, F_TIME,
                                    LayerField)
@@ -41,20 +41,20 @@ class LayerInfo:
 def field_family(f) -> str:
     t = f.type()
     name = (f.typeName() or "").lower()
-    ints = {QVariant.Int, QVariant.LongLong, QVariant.UInt, QVariant.ULongLong}
+    ints = {QMetaType.Type.Int, QMetaType.Type.LongLong, QMetaType.Type.UInt, QMetaType.Type.ULongLong}
     if t in ints:
         return F_INT
-    if t == QVariant.Double:
+    if t == QMetaType.Type.Double:
         return F_DEC
-    if t == QVariant.Bool:
+    if t == QMetaType.Type.Bool:
         return F_BOOL
-    if t == QVariant.Date:
+    if t == QMetaType.Type.QDate:
         return F_DATE
-    if t == QVariant.DateTime:
+    if t == QMetaType.Type.QDateTime:
         return F_DATETIME
-    if t == QVariant.Time:
+    if t == QMetaType.Type.QTime:
         return F_TIME
-    if t == QVariant.String or "char" in name or "text" in name:
+    if t == QMetaType.Type.QString or "char" in name or "text" in name:
         return F_TEXT
     return F_OTHER
 
@@ -63,20 +63,20 @@ def geom_kind(layer: QgsVectorLayer) -> str:
     if not layer.isSpatial():
         return "none"
     gt = QgsWkbTypes.geometryType(layer.wkbType())
-    if gt == QgsWkbTypes.PointGeometry:
+    if gt == Qgis.GeometryType.Point:
         return "point"
-    if gt == QgsWkbTypes.LineGeometry:
+    if gt == Qgis.GeometryType.Line:
         return "line"
-    if gt == QgsWkbTypes.PolygonGeometry:
+    if gt == Qgis.GeometryType.Polygon:
         return "polygon"
     return "none"
 
 
 def vector_layers(project: Optional[QgsProject] = None) -> List[QgsVectorLayer]:
     project = project or QgsProject.instance()
-    out = [l for l in project.mapLayers().values()
-           if l.type() == QgsMapLayer.VectorLayer and l.isValid()]
-    return sorted(out, key=lambda l: l.name().lower())
+    out = [lyr for lyr in project.mapLayers().values()
+           if lyr.type() == Qgis.LayerType.Vector and lyr.isValid()]
+    return sorted(out, key=lambda lyr: lyr.name().lower())
 
 
 def describe(layer: QgsVectorLayer) -> LayerInfo:
@@ -153,18 +153,18 @@ def geometry_info(geom: QgsGeometry, transform: Optional[QgsCoordinateTransform]
         info.valid = True
     gt = g.type()
     multi = g.isMultipart()
-    if gt == QgsWkbTypes.PointGeometry:
+    if gt == Qgis.GeometryType.Point:
         pts = g.asMultiPoint() if multi else [g.asPoint()]
         info.kind, info.parts = "point", len(pts)
         if pts:
             info.point = (pts[0].x(), pts[0].y())
             info.centroid = info.point
-    elif gt == QgsWkbTypes.LineGeometry:
+    elif gt == Qgis.GeometryType.Line:
         lines = g.asMultiPolyline() if multi else [g.asPolyline()]
         info.kind, info.parts = "line", len(lines)
         if lines and lines[0]:
             info.line = [(p.x(), p.y()) for p in lines[0]]
-    elif gt == QgsWkbTypes.PolygonGeometry:
+    elif gt == Qgis.GeometryType.Polygon:
         polys = g.asMultiPolygon() if multi else [g.asPolygon()]
         info.kind, info.parts = "polygon", len(polys)
         if polys and polys[0]:

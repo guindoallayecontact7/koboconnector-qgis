@@ -7,7 +7,7 @@ from qgis.PyQt.QtWidgets import (QComboBox, QHBoxLayout, QLineEdit, QSplitter, Q
 from ..core.asset_manager import AssetSummary, parse_form
 from ..utils.i18n import error_text, tr
 from ..workers.tasks import run_task
-from .widgets import Banner, ProgressPanel, button, hint, item, label, make_table, section, short_date
+from .widgets import Banner, ProgressPanel, button, item, label, make_table, section, short_date
 
 
 def status_text(f: AssetSummary) -> str:
@@ -42,7 +42,7 @@ class FormsPage(QWidget):
         self.progress = ProgressPanel()
         root.addWidget(self.progress)
 
-        split = QSplitter(Qt.Vertical)
+        split = QSplitter(Qt.Orientation.Vertical)
         cols = ["forms.col.name", "forms.col.uid", "forms.col.status", "forms.col.subs", "forms.col.last",
                 "forms.col.modified", "forms.col.created", "forms.col.owner"]
         self.table = make_table([tr(c) for c in cols], sortable=True)
@@ -144,7 +144,7 @@ class FormsPage(QWidget):
         if not rows:
             return None
         it = self.table.item(rows[0].row(), 0)
-        return it.data(Qt.UserRole) if it else None
+        return it.data(Qt.ItemDataRole.UserRole) if it else None
 
     def _set_detail_enabled(self, on):
         self.exp_btn.setEnabled(on)

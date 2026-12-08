@@ -129,7 +129,7 @@ def build_columns(form: FormSchema, sample_keys: Iterable[str] = (), options: Im
         known = {c.key for c in cols} | set(repeats)
         for k in sample_keys:
             if k in known or k.startswith("_") or k in ("__version__", "meta/instanceID", "formhub/uuid",
-                                                         "meta/rootUuid", "meta/deprecatedID"):
+                                                        "meta/rootUuid", "meta/deprecatedID"):
                 continue
             if any(k.startswith(r + "/") for r in repeats):
                 continue
@@ -147,7 +147,7 @@ def build_columns(form: FormSchema, sample_keys: Iterable[str] = (), options: Im
 def submission_hash(sub: dict) -> str:
     """Empreinte du contenu d'une soumission (toutes clés, ordre indifférent)."""
     raw = json.dumps(sub, sort_keys=True, ensure_ascii=False, default=str)
-    return hashlib.sha1(raw.encode("utf-8")).hexdigest()
+    return hashlib.sha1(raw.encode("utf-8"), usedforsecurity=False).hexdigest()
 
 
 def norm_value(v) -> str:
@@ -191,7 +191,7 @@ def local_hash(values: Dict[str, object], columns: List[str], wkt: Optional[str]
             parts.append(f"{c}={v}")
     if wkt:
         parts.append("geom=" + _round_wkt(wkt))
-    return hashlib.sha1("\x1f".join(parts).encode("utf-8")).hexdigest()
+    return hashlib.sha1("\x1f".join(parts).encode("utf-8"), usedforsecurity=False).hexdigest()
 
 
 def _round_wkt(wkt: str) -> str:

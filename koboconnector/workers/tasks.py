@@ -19,7 +19,7 @@ _RUNNING = set()  # garde une référence Python tant que la tâche vit
 class FunctionTask(QgsTask):
     def __init__(self, description: str, work: Callable, on_done: Optional[Callable] = None,
                  on_error: Optional[Callable] = None, cancelable: bool = True):
-        flags = QgsTask.CanCancel if cancelable else QgsTask.Flags()
+        flags = QgsTask.Flag.CanCancel if cancelable else QgsTask.Flags()
         super().__init__(description, flags)
         self._work = work
         self._on_done = on_done

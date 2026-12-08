@@ -9,7 +9,7 @@ from ..core.asset_manager import AssetSummary
 from ..core.security import mask_token
 from ..utils.i18n import error_text, tr
 from ..workers.tasks import run_task
-from .widgets import Banner, ProgressPanel, button, hint, label, section
+from .widgets import Banner, ProgressPanel, button, hint, section
 
 
 class ConnectionPage(QWidget):
@@ -39,7 +39,7 @@ class ConnectionPage(QWidget):
         right = QVBoxLayout()
         right.addWidget(section(tr("conn.title")))
         form = QFormLayout()
-        form.setLabelAlignment(Qt.AlignRight)
+        form.setLabelAlignment(Qt.AlignmentFlag.AlignRight)
         self.name = QLineEdit()
         self.server = QComboBox()
         for p in servers.PRESETS:
@@ -53,10 +53,10 @@ class ConnectionPage(QWidget):
         self.url.editingFinished.connect(self._guess_kc)
         tok_row = QHBoxLayout()
         self.token = QLineEdit()
-        self.token.setEchoMode(QLineEdit.Password)
+        self.token.setEchoMode(QLineEdit.EchoMode.Password)
         self.token.setPlaceholderText("••••••••••••••••••••••••••••••••••••••••")
         self.show_tok = QCheckBox(tr("conn.show"))
-        self.show_tok.toggled.connect(lambda on: self.token.setEchoMode(QLineEdit.Normal if on else QLineEdit.Password))
+        self.show_tok.toggled.connect(lambda on: self.token.setEchoMode(QLineEdit.EchoMode.Normal if on else QLineEdit.EchoMode.Password))
         tok_row.addWidget(self.token, 1)
         tok_row.addWidget(self.show_tok)
         self.remember = QCheckBox(tr("conn.remember"))
@@ -101,7 +101,7 @@ class ConnectionPage(QWidget):
         sel = None
         for acc in self.ctx.accounts.accounts():
             it = QListWidgetItem(f"{acc.name}\n{acc.server_url}")
-            it.setData(Qt.UserRole, acc.id)
+            it.setData(Qt.ItemDataRole.UserRole, acc.id)
             self.list.addItem(it)
             if active and acc.id == active.id:
                 sel = it
@@ -115,7 +115,7 @@ class ConnectionPage(QWidget):
     def _on_select(self, cur, _prev=None):
         if cur is None:
             return
-        acc = self.ctx.accounts.get(cur.data(Qt.UserRole))
+        acc = self.ctx.accounts.get(cur.data(Qt.ItemDataRole.UserRole))
         if acc is None:
             return
         self._editing_id = acc.id
@@ -161,8 +161,8 @@ class ConnectionPage(QWidget):
         if self.server.currentData() == servers.CUSTOM and self.url.text().strip():
             try:
                 self.kc_url.setText(servers.guess_kc_url(servers.normalize_url(self.url.text())))
-            except Exception:
-                pass
+            except Exception:  # adresse encore incomplète pendant la saisie
+                return
 
     def _delete(self):
         if not self._editing_id:
@@ -170,7 +170,7 @@ class ConnectionPage(QWidget):
         acc = self.ctx.accounts.get(self._editing_id)
         if acc is None:
             return
-        if QMessageBox.question(self, "KoboConnector", tr("conn.delete_confirm", name=acc.name)) != QMessageBox.Yes:
+        if QMessageBox.question(self, "KoboConnector", tr("conn.delete_confirm", name=acc.name)) != QMessageBox.StandardButton.Yes:
             return
         if self.ctx.account and self.ctx.account.id == acc.id:
             self.ctx.disconnect()
