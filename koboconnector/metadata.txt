@@ -1,0 +1,22 @@
+[general]
+name=KoboConnector
+qgisMinimumVersion=3.40
+qgisMaximumVersion=3.99
+description=Send QGIS features to KoboToolbox forms, import submissions into GeoPackage layers and keep them in sync.
+about=KoboConnector links QGIS and KoboToolbox. It sends the features of a vector layer as new submissions of an existing, deployed Kobo form (7-step wizard with field mapping, validation against the form rules, dry run and resumable sending). It imports submissions into GeoPackage layers with filters on date, IDs and validation status, and can download attachments. Imported layers can then be compared with the server: new, changed, deleted and conflicting submissions are listed and nothing is overwritten without confirmation. API tokens are stored in the QGIS authentication manager. Interface in French and English. Requires a KoboToolbox account and its API key.
+version=1.0.1
+author=Allaye GUINDO
+email=guindo.allaye.contact@gmail.com
+tracker=https://github.com/guindoallayecontact7/koboconnector-qgis/issues
+repository=https://github.com/guindoallayecontact7/koboconnector-qgis
+homepage=https://github.com/guindoallayecontact7/koboconnector-qgis
+category=Web
+icon=icon.png
+tags=kobotoolbox,kobo,odk,xlsform,survey,data collection,field data,geopackage,synchronization,export,import
+experimental=False
+deprecated=False
+server=False
+hasProcessingProvider=no
+changelog=1.0.1 - Interface texts rewritten in plain French and English (clearer error messages, French typography, no unverified claims). No change in behaviour.
+    1.0.0 - First stable release, tested against a live KoboToolbox server: sending (with resume and duplicate protection), import, synchronization with push of local edits. Fixes: submissions are sent to the deployed form ID (asset uid) with formhub uuid; GPS text columns refreshed after a geometry push; numeric-looking answers keep leading zeros in constraints.
+    0.9.0 - Release candidate.
